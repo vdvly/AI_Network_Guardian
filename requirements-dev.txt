@@ -1,0 +1,10 @@
+-r requirements.txt
+pandas-stubs==2.3.3.260113
+pyright
+scikit-learn-stubs==0.0.3
+matplotlib-stubs
+scipy-stubs
+types-pytz
+xarray
+sqlalchemy
+pyarrow-stubs

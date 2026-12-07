@@ -1,0 +1,412 @@
+"""Derive flow features and fit leakage-safe model preprocessing."""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+from dataclasses import dataclass
+from math import isnan
+from numbers import Real
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import roc_auc_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+
+from src import config as cfg
+
+# Features computed from each flow, not learned across the full dataset.
+DERIVED_FEATURES = (
+    "total_bytes",
+    "total_bytes_per_packet",
+    "out_in_byte_ratio",
+    "packets_per_sec",
+    "bytes_sent_per_sec",
+    "bytes_received_per_sec",
+    "total_bytes_per_sec",
+    "is_zero_duration",
+    "src_port_range",
+    "dst_port_range",
+    "hour",
+    "day_of_week",
+    "is_weekend",
+    "src_is_private",
+    "dst_is_private",
+    "same_subnet_24",
+)
+
+# Numeric measurements considered for a log1p transform when their training
+# values are non-negative, varied, and strongly right-skewed.
+LOG_FEATURES = (
+    "duration",
+    "packet_count",
+    "bytes_sent",
+    "bytes_per_packet",
+    "total_bytes",
+    "total_bytes_per_packet",
+    "out_in_byte_ratio",
+    "packets_per_sec",
+    "bytes_sent_per_sec",
+    "bytes_received_per_sec",
+    "total_bytes_per_sec",
+)
+
+
+@dataclass
+class EnrichmentResult:
+    """Return enriched rows, leakage diagnostics, and preprocessing metadata."""
+
+    train_features: pd.DataFrame
+    test_features: pd.DataFrame
+    leakage: pd.DataFrame
+    output_feature_names: list[str]
+    numeric_features: list[str]
+    categorical_features: list[str]
+    log_features: list[str]
+
+
+def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
+    """Divide numeric series, using zero for zero denominators and NaN if missing."""
+    numerator = pd.to_numeric(numerator, errors="coerce")
+    denominator = pd.to_numeric(denominator, errors="coerce")
+    return (numerator / denominator).where(denominator > 0, 0).where(
+        numerator.notna() & denominator.notna(),
+        np.nan,
+    )
+
+
+def _port_range(values: pd.Series) -> pd.Series:
+    """Group ports into standard well-known, registered, dynamic, or missing bins."""
+    numeric_values = pd.to_numeric(values, errors="coerce")
+    categories = np.select(
+        [
+            numeric_values.between(0, 1023),
+            numeric_values.between(1024, 49151),
+            numeric_values >= 49152,
+        ],
+        ["well_known", "registered", "dynamic"],
+        default="missing",
+    )
+    return pd.Series(categories, index=values.index)
+
+
+def _ip_string(value: object) -> str | None:
+    """Accept an IP string or missing value; reject unsupported input types."""
+    if value is None or value is pd.NA:
+        return None
+    if isinstance(value, str):
+        return value
+    if isinstance(value, Real) and isnan(value):
+        return None
+    raise TypeError(f"IP address must be text or missing, received {type(value).__name__}")
+
+
+def _private_address(value: object) -> float:
+    """Return 1.0 for a private IP, 0.0 for public, and NaN when missing."""
+    address = _ip_string(value)
+    if address is None:
+        return np.nan
+    return float(ipaddress.ip_address(address).is_private)
+
+
+def _network_24(value: object) -> ipaddress.IPv4Network | None:
+    """Return the IPv4 /24 network containing an address, if it is present."""
+    address = _ip_string(value)
+    if address is None:
+        return None
+    return ipaddress.IPv4Network(f"{address}/24", strict=False)
+
+
+def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
+    """Return a copy with per-flow traffic, time, port, and IP context features."""
+    enriched = frame.copy()
+    total_bytes = enriched[cfg.BYTES_SENT] + enriched[cfg.BYTES_RECEIVED]
+
+    # Traffic totals and rates describe volume and speed for this individual flow.
+    enriched["total_bytes"] = total_bytes
+    enriched["total_bytes_per_packet"] = safe_divide(
+        total_bytes, enriched[cfg.PACKETS]
+    )
+    enriched["out_in_byte_ratio"] = safe_divide(
+        enriched[cfg.BYTES_SENT], enriched[cfg.BYTES_RECEIVED]
+    )
+    enriched["packets_per_sec"] = safe_divide(
+        enriched[cfg.PACKETS], enriched[cfg.DURATION]
+    )
+    enriched["bytes_sent_per_sec"] = safe_divide(
+        enriched[cfg.BYTES_SENT], enriched[cfg.DURATION]
+    )
+    enriched["bytes_received_per_sec"] = safe_divide(
+        enriched[cfg.BYTES_RECEIVED], enriched[cfg.DURATION]
+    )
+    enriched["total_bytes_per_sec"] = safe_divide(
+        total_bytes, enriched[cfg.DURATION]
+    )
+    # Keep zero-duration flows identifiable rather than relying only on rates.
+    enriched["is_zero_duration"] = (enriched[cfg.DURATION] == 0).astype(float)
+    enriched["src_port_range"] = _port_range(enriched[cfg.SRC_PORT])
+    enriched["dst_port_range"] = _port_range(enriched[cfg.DST_PORT])
+    enriched["hour"] = enriched[cfg.TIME].dt.hour.astype(float)
+    enriched["day_of_week"] = enriched[cfg.TIME].dt.day_of_week.astype(float)
+    enriched["is_weekend"] = (enriched["day_of_week"] >= 5).astype(float)
+    # IP context flags describe endpoint privacy and shared /24 network membership.
+    enriched["src_is_private"] = enriched[cfg.SRC_IP].map(_private_address)
+    enriched["dst_is_private"] = enriched[cfg.DST_IP].map(_private_address)
+
+    source_networks = enriched[cfg.SRC_IP].map(_network_24)
+    destination_networks = enriched[cfg.DST_IP].map(_network_24)
+    same_subnet = source_networks == destination_networks
+    enriched["same_subnet_24"] = same_subnet.astype(float).where(
+        source_networks.notna() & destination_networks.notna(),
+        np.nan,
+    )
+    return enriched
+
+
+def _model_frame(
+    frame: pd.DataFrame,
+    numeric_features: list[str],
+    categorical_features: list[str],
+) -> pd.DataFrame:
+    """Select model columns and coerce them into numeric/categorical forms."""
+    model_data: pd.DataFrame = pd.DataFrame(index=frame.index)
+    for column in numeric_features:
+        model_data[column] = pd.to_numeric(frame[column], errors="coerce")
+    for column in categorical_features:
+        model_data[column] = frame[column].astype("object")
+    return model_data
+
+
+def _leakage_report(
+    frame: pd.DataFrame,
+    numeric_features: list[str],
+    categorical_features: list[str],
+) -> pd.DataFrame:
+    """Measure how strongly each feature alone predicts the target in training."""
+    target = frame[cfg.LABEL].astype(int)
+    checks: list[tuple[str, str, float]] = []
+
+    for column in numeric_features:
+        values = pd.to_numeric(frame[column], errors="coerce")
+        # Median filling is only for this diagnostic; the fitted pipeline handles imputation.
+        values = values.fillna(values.median())
+        if values.nunique() > 1:
+            auc = roc_auc_score(target, values)
+            checks.append((column, "numeric", float(max(auc, 1 - auc))))
+
+    for column in categorical_features:
+        values = frame[column].astype("object").fillna("missing")
+        # Score the share of rows covered by each category's majority class.
+        power = pd.crosstab(values, target).max(axis=1).sum() / len(values)
+        checks.append((column, "categorical", float(power)))
+
+    leakage: pd.DataFrame = pd.DataFrame(
+        checks,
+        columns=["feature", "kind", "single_feature_power"],
+    )
+    return leakage.sort_values("single_feature_power", ascending=False)
+
+
+def _preprocessor(
+    numeric_features: list[str],
+    categorical_features: list[str],
+    log_features: list[str],
+) -> ColumnTransformer:
+    """Build separate imputation/scaling pipelines for each feature family."""
+    plain_numeric_features = [
+        column for column in numeric_features if column not in log_features
+    ]
+    # Log candidates are imputed first, transformed, then standardized.
+    log_pipeline = Pipeline(
+        [
+            ("impute", SimpleImputer(strategy="median")),
+            (
+                "log1p",
+                FunctionTransformer(np.log1p, feature_names_out="one-to-one"),
+            ),
+            ("scale", StandardScaler()),
+        ]
+    )
+    # Other numeric columns need median imputation and standard scaling only.
+    numeric_pipeline = Pipeline(
+        [
+            ("impute", SimpleImputer(strategy="median")),
+            ("scale", StandardScaler()),
+        ]
+    )
+    # Unknown categories at inference time are ignored by the one-hot encoder.
+    categorical_pipeline = Pipeline(
+        [
+            (
+                "impute",
+                SimpleImputer(strategy="constant", fill_value="missing"),
+            ),
+            (
+                "onehot",
+                OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+            ),
+        ]
+    )
+
+    # Omit empty feature groups so ColumnTransformer receives only valid blocks.
+    transformers = [
+        ("num_log", log_pipeline, log_features),
+        ("num", numeric_pipeline, plain_numeric_features),
+        ("cat", categorical_pipeline, categorical_features),
+    ]
+    return ColumnTransformer(
+        [block for block in transformers if block[2]],
+        remainder="drop",
+        verbose_feature_names_out=False,
+    )
+
+
+def _save_feature_dictionary() -> None:
+    """Write a compact reference describing the set of derived features."""
+    definitions = [
+        {
+            "feature": feature,
+            "formula": "derived from one flow",
+            "missing/zero handling": "safe zero/missing handling",
+        }
+        for feature in DERIVED_FEATURES
+    ]
+    pd.DataFrame(definitions).to_csv(
+        cfg.REPORTS / "feature_dictionary.csv",
+        index=False,
+    )
+
+
+def run_enrichment() -> EnrichmentResult:
+    """Enrich both splits, fit preprocessing on training rows, and save artifacts.
+
+    The test split is transformed by the fitted training preprocessor but never
+    participates in fitting its imputers, scalers, or category vocabulary.
+    """
+    cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
+    cfg.MODELS.mkdir(parents=True, exist_ok=True)
+    cfg.REPORTS.mkdir(parents=True, exist_ok=True)
+
+    train: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "train.csv")
+    test: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "test.csv")
+    train[cfg.TIME] = pd.to_datetime(train[cfg.TIME])
+    test[cfg.TIME] = pd.to_datetime(test[cfg.TIME])
+    train_enriched = add_flow_features(train)
+    test_enriched = add_flow_features(test)
+
+    # Define predictor columns separately from target and raw context.
+    _save_feature_dictionary()
+    numeric_features = list(cfg.NUMERIC_COLS) + [
+        feature
+        for feature in DERIVED_FEATURES
+        if feature not in ("src_port_range", "dst_port_range")
+    ]
+    categorical_features = [
+        cfg.PROTOCOL,
+        "src_port_range",
+        "dst_port_range",
+    ]
+    if cfg.INCLUDE_IDENTIFIERS:
+        categorical_features.extend([cfg.SRC_IP, cfg.DST_IP])
+
+    # Check for individual features that may encode the target unusually well.
+    leakage = _leakage_report(
+        train_enriched,
+        numeric_features,
+        categorical_features,
+    )
+    print("Single-feature power above 0.95:")
+    print(leakage.loc[leakage["single_feature_power"] > 0.95, "feature"].tolist())
+
+    train_matrix = _model_frame(
+        train_enriched, numeric_features, categorical_features
+    )
+    test_matrix = _model_frame(test_enriched, numeric_features, categorical_features)
+    # Choose log transforms using training statistics only.
+    log_features: list[str] = []
+    for column in LOG_FEATURES:
+        if column not in numeric_features:
+            continue
+        feature_values: pd.Series = train_matrix[column]
+        minimum: float = np.asarray(
+            feature_values.min(),
+            dtype=np.float64,
+        ).item()
+        unique_values: int = feature_values.nunique()
+        skewness: float = np.asarray(
+            feature_values.skew(),
+            dtype=np.float64,
+        ).item()
+        if (
+            minimum >= 0
+            and unique_values > 2
+            and skewness > 2
+        ):
+            log_features.append(column)
+
+    # Fit every learned preprocessing step on training features only.
+    preprocessor = _preprocessor(
+        numeric_features,
+        categorical_features,
+        log_features,
+    )
+    preprocessor.fit(train_matrix)
+    transformed_train = preprocessor.transform(train_matrix)
+    transformed_test = preprocessor.transform(test_matrix)
+    if not isinstance(transformed_train, np.ndarray) or not isinstance(transformed_test, np.ndarray):
+        raise TypeError("Preprocessor returned an unsupported matrix type")
+    feature_names: list[str] = list(preprocessor.get_feature_names_out())
+
+    if np.isnan(transformed_train).any() or np.isnan(transformed_test).any():
+        raise ValueError("Preprocessed feature matrices contain missing values")
+
+    # Preserve source row IDs as CSV indexes so feature rows remain traceable.
+    train_index = train_enriched[cfg.ROW_ID]
+    test_index = test_enriched[cfg.ROW_ID]
+    pd.DataFrame(
+        transformed_train,
+        columns=feature_names,
+        index=train_index,
+    ).to_csv(cfg.DATA_PROCESSED / "X_train.csv")
+    pd.DataFrame(
+        transformed_test,
+        columns=feature_names,
+        index=test_index,
+    ).to_csv(cfg.DATA_PROCESSED / "X_test.csv")
+
+    train_enriched[cfg.LABEL].set_axis(train_index).to_csv(
+        cfg.DATA_PROCESSED / "y_train.csv",
+        header=[cfg.LABEL],
+    )
+    test_enriched[cfg.LABEL].set_axis(test_index).to_csv(
+        cfg.DATA_PROCESSED / "y_test.csv",
+        header=[cfg.LABEL],
+    )
+    # Save the fitted object so downstream inference can use identical transforms.
+    joblib.dump(preprocessor, cfg.MODELS / "preprocessor.joblib")
+
+    # Record output names and feature families for downstream consumers.
+    feature_metadata: dict[str, list[str]] = {
+        "output_features": feature_names,
+        "numeric": numeric_features,
+        "categorical": categorical_features,
+        "log1p": log_features,
+    }
+    (cfg.DATA_PROCESSED / "feature_names.json").write_text(
+        json.dumps(feature_metadata, indent=2),
+        encoding="utf-8",
+    )
+
+    return EnrichmentResult(
+        train_features=train_enriched,
+        test_features=test_enriched,
+        leakage=leakage,
+        output_feature_names=feature_names,
+        numeric_features=numeric_features,
+        categorical_features=categorical_features,
+        log_features=log_features,
+    )

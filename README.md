@@ -59,15 +59,16 @@ target explicit:
 
 ## Pipeline stages
 
-Run the notebooks in this order. `scripts/run_pipeline.py` executes them
-headlessly in a shared namespace and captures generated plots.
+Run the stages in this order. The notebooks are interactive entry points for
+the same reusable functions in `src/`; `scripts/run_pipeline.py` calls those
+functions directly and captures generated plots.
 
 | Stage | Notebook | What it does | Main outputs |
 | --- | --- | --- | --- |
 | 1. Cleaning | [`01_data_cleaning.ipynb`](notebooks/01_data_cleaning.ipynb) | Validates the fixed schema, preserves row identity, coerces invalid cells to missing values, and records outliers. | `flows_clean.csv`, `cleaning_log.json`, `outlier_summary.csv` |
 | 2. Transformation | [`02_data_transformation.ipynb`](notebooks/02_data_transformation.ipynb) | Applies canonical dtypes and column definitions. | `flows_transformed.csv` |
-| 3. Integration | [`03_data_integration.ipynb`](notebooks/03_data_integration.ipynb) | Builds the stratified split and records the feature/context plan. | `train.csv`, `test.csv`, `X_*.csv`, `y_*.csv`, `feature_plan.json` |
-| 4. Enrichment | [`04_data_enrichment.ipynb`](notebooks/04_data_enrichment.ipynb) | Derives flow features, checks leakage, and fits the train-only preprocessor. | `preprocessor.joblib`, `feature_names.json`, `feature_dictionary.csv` |
+| 3. Integration | [`03_data_integration.ipynb`](notebooks/03_data_integration.ipynb) | Builds the stratified split and records the feature/context plan. | `train.csv`, `test.csv`, `feature_plan.json` |
+| 4. Enrichment | [`04_data_enrichment.ipynb`](notebooks/04_data_enrichment.ipynb) | Derives flow features, checks leakage, and fits the train-only preprocessor. | `X_*.csv`, `y_*.csv`, `preprocessor.joblib`, `feature_names.json`, `feature_dictionary.csv` |
 
 ### Derived features
 
@@ -135,11 +136,27 @@ python scripts/run_pipeline.py
 ```
 
 On success, the command writes `build/pipeline_success.json`, including the
-completed notebooks, generated graphs, processed outputs, and model outputs.
+completed stages, generated graphs, processed outputs, and model outputs.
 
 To explore a stage interactively, open the notebooks in Jupyter and run the
 cells from top to bottom. The runner is the recommended path when you need a
 repeatable, headless execution.
+
+Run the focused unit tests with:
+
+```bash
+python -m unittest discover -s tests
+```
+
+For strict type checking, install the development dependencies and run Pyright:
+
+```bash
+python -m pip install -r requirements-dev.txt
+pyright
+```
+
+Pyright is configured to check against Python 3.14, matching the development
+interpreter; the pipeline's runtime minimum remains Python 3.10.
 
 ## Repository layout
 
@@ -155,7 +172,13 @@ repeatable, headless execution.
 ├── scripts/
 │   └── run_pipeline.py      # Headless pipeline entry point
 ├── src/
-│   └── config.py            # Shared paths, schema, and split settings
+│   ├── cleaning.py          # Schema validation and cleaning reports
+│   ├── config.py            # Shared paths, schema, and split settings
+│   ├── enrichment.py        # Derived features and train-only preprocessing
+│   ├── integration.py       # Train/test split and feature plan
+│   └── transformation.py    # Canonical datetime, protocol, port, and IP values
+├── tests/
+│   └── test_pipeline.py     # Focused data-cleaning and feature tests
 ├── requirements.txt
 └── README.md
 ```

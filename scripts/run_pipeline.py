@@ -1,80 +1,74 @@
-"""Execute the data-preparation notebooks and capture proof artifacts."""
+"""Run the network-flow preparation pipeline from the repository root."""
+
 from __future__ import annotations
 
 import json
-import os
+import sys
 from pathlib import Path
+from typing import Callable
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-plt.show = lambda *args, **kwargs: None
-
-
 ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOKS = ROOT / "notebooks"
+sys.path.insert(0, str(ROOT))
+
+from src import config as cfg
+from src.cleaning import run_cleaning
+from src.enrichment import run_enrichment
+from src.integration import run_integration
+from src.transformation import run_transformation
+
+
 BUILD = ROOT / "build"
-PLOTS = ROOT / "plots"
-NOTEBOOK_NAMES = [
-    "01_data_cleaning.ipynb",
-    "02_data_transformation.ipynb",
-    "03_data_integration.ipynb",
-    "04_data_enrichment.ipynb",
-]
 
 
-def run_notebook(path: Path, namespace: dict[str, object], graph_number: list[int]) -> None:
-    notebook = json.loads(path.read_text(encoding="utf-8"))
-    for cell_number, cell in enumerate(notebook["cells"]):
-        if cell["cell_type"] != "code":
-            continue
-        try:
-            exec(compile("".join(cell["source"]), str(path), "exec"), namespace)
-        except Exception as error:
-            raise RuntimeError(f"{path.name}, code cell {cell_number} failed") from error
-
-
-def save_graphs(graph_number: list[int]) -> None:
+def save_figures(graph_number: int) -> int:
+    """Write all open figures to build and plots, then close them."""
+    cfg.PLOTS.mkdir(parents=True, exist_ok=True)
     figure_numbers = plt.get_fignums()
     for figure_number in figure_numbers:
-        graph_number[0] += 1
-        filename = f"graph_{graph_number[0]:02d}.png"
-        for output_directory in (BUILD, PLOTS):
-            plt.figure(figure_number).savefig(
+        graph_number += 1
+        filename = f"graph_{graph_number:02d}.png"
+        plt.figure(figure_number)
+        for output_directory in (BUILD, cfg.PLOTS):
+            plt.savefig(
                 output_directory / filename,
                 dpi=120,
                 bbox_inches="tight",
             )
     plt.close("all")
+    return graph_number
 
 
 def main() -> None:
-    BUILD.mkdir(exist_ok=True)
-    PLOTS.mkdir(exist_ok=True)
-    graph_number = [0]
-    original_directory = Path.cwd()
-    os.chdir(NOTEBOOKS)
-    namespace: dict[str, object] = {"display": print}
-    completed = []
-    try:
-        for notebook_name in NOTEBOOK_NAMES:
-            run_notebook(NOTEBOOKS / notebook_name, namespace, graph_number)
-            save_graphs(graph_number)
-            completed.append(notebook_name)
-    finally:
-        os.chdir(original_directory)
+    BUILD.mkdir(parents=True, exist_ok=True)
 
-    manifest = {
+    stages: list[tuple[str, Callable[[], object]]] = [
+        ("cleaning", run_cleaning),
+        ("transformation", run_transformation),
+        ("integration", run_integration),
+        ("enrichment", run_enrichment),
+    ]
+    completed_stages: list[str] = []
+    graph_number = 0
+    for stage_name, run_stage in stages:
+        print(f"Running {stage_name} stage...")
+        run_stage()
+        graph_number = save_figures(graph_number)
+        completed_stages.append(stage_name)
+
+    manifest: dict[str, object] = {
         "status": "success",
-        "notebooks": completed,
+        "stages": completed_stages,
         "graphs": sorted(path.name for path in BUILD.glob("graph_*.png")),
-        "plot_directory": str(PLOTS.relative_to(ROOT)),
+        "plot_directory": str(cfg.PLOTS.relative_to(cfg.ROOT)),
         "processed_outputs": sorted(
-            path.name for path in (ROOT / "data" / "processed").iterdir()
+            path.name for path in cfg.DATA_PROCESSED.iterdir()
         ),
-        "model_outputs": sorted(path.name for path in (ROOT / "models").iterdir()),
+        "model_outputs": sorted(path.name for path in cfg.MODELS.iterdir()),
     }
     (BUILD / "pipeline_success.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
