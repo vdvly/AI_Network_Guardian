@@ -83,6 +83,18 @@
   .steps em { color: var(--muted); font-style: normal; }
   tr.sel td { color: #cfe0ff; font-weight: 600; }
   svg text { fill: var(--muted); font-size: 11px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; margin-bottom: 12px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .rb { display: grid; grid-template-columns: minmax(140px, 230px) 1fr; gap: 4px 12px; align-items: center; margin-bottom: 10px; }
+  .rb .name { font-size: 12.5px; grid-row: span 2; }
+  .rb .name small { display: block; color: var(--muted); font-size: 11.5px; }
+  .rb .bar { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .rb .bar .track { flex: 1; height: 9px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+  .rb .bar .track i { display: block; height: 100%; border-radius: 4px; }
+  .rb .bar span { width: 40px; text-align: right; color: var(--muted); }
+  .fact { background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
+  .fact b { display: block; font-size: 18px; color: var(--warn); }
+  .fact.ok { border-left-color: var(--ok); } .fact.ok b { color: var(--ok); }
   @media (max-width: 1000px) {
     .kpis, .metrics { grid-template-columns: repeat(2, 1fr); }
     .two, .three { grid-template-columns: 1fr; }
@@ -192,7 +204,7 @@
       <div class="steps">
         <span>Raw capture <em>10,005 flows</em></span>→<span>Clean &amp; validate</span>→<span>Stratified split <em>80 / 20</em></span>→
         <span>Feature enrichment</span>→<span>Preprocess <em>fit on train only</em></span>→
-        <span class="hl">Train 3 models <em>5-fold CV</em></span>→<span class="hl">Test once <em>held-out</em></span>→<span class="hl">Live scoring</span>
+        <span class="hl">Train 3 models <em>5-fold CV</em></span>→<span class="hl">Test once <em>held-out</em></span>→<span class="hl">Robustness checks</span>→<span class="hl">Live scoring</span>
       </div>
     </div>
     <div class="row metrics" id="metricCards"></div>
@@ -205,6 +217,22 @@
       <h2>Model selection — cross-validation on the training set only</h2>
       <div class="table-wrap"><table id="cvTable"></table></div>
       <p class="muted" id="selectionNote" style="margin:10px 0 0"></p>
+    </div>
+    <div class="panel" id="robustPanel" style="margin-top:16px" hidden>
+      <h2>Robustness — does the model rely on a shortcut?</h2>
+      <div class="row two" style="margin-bottom:0">
+        <div>
+          <div class="legend muted"><span><i style="background:#4f8cff"></i>all test flows</span><span><i style="background:#f43f5e"></i>flows on well-known ports only (hard cases)</span></div>
+          <div id="robustBars"></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">F1 score on the held-out test set (malicious = positive class). Retrained models use the same algorithm and train-only preprocessing.</p>
+        </div>
+        <div style="display:grid;gap:10px;align-content:start">
+          <div class="fact" id="factPorts"></div>
+          <div class="fact" id="factTime"></div>
+          <div class="fact ok" id="robustVerdict"></div>
+          <p class="muted" id="robustChrono" style="font-size:12.5px;margin:0"></p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -357,6 +385,49 @@ function renderModel(m) {
   $("selectionNote").textContent = `Selection rule: ${m.selection}. Trained on ${fmt(m.train_rows)} flows, evaluated once on ${fmt(m.test_rows)} unseen flows.`;
 }
 
+// ---------- robustness ----------
+const ROBUST_NOTES = {
+  "trained model (stratified split)": "the model shown above",
+  "port rule only (dst port >= 1024)": "one line of code, no ML",
+  "time rule only (20:00-01:59)": "one line of code, no ML",
+  "model without port features": "retrained",
+  "model without time features": "retrained",
+  "model without port or time features": "retrained on traffic behaviour only",
+};
+function renderRobustness(r) {
+  if (!r) return;
+  const byScenario = new Map();
+  for (const row of r.scenarios) {
+    if (!byScenario.has(row.scenario)) byScenario.set(row.scenario, {});
+    byScenario.get(row.scenario)[row.subset === "all test flows" ? "all" : "hard"] = row;
+  }
+  const bar = (row, color) => {
+    const v = row && row.f1 !== null ? row.f1 : null;
+    return `<div class="bar"><div class="track"><i style="width:${v === null ? 0 : (100 * v).toFixed(1)}%;background:${color}"></i></div><span>${v === null ? "–" : v.toFixed(3)}</span></div>`;
+  };
+  let chrono = null, full = null, behaviour = null;
+  $("robustBars").innerHTML = [...byScenario].map(([name, rows]) => {
+    if (rows.all.f1 === null) { chrono = rows.all; return ""; }
+    if (name.startsWith("trained model")) full = rows.all;
+    if (name === "model without port or time features") behaviour = rows.all;
+    const label = name.replace("(dst port >= 1024)", "(dst port ≥ 1024)").replace("(stratified split)", "");
+    return `<div class="rb"><div class="name">${esc(label[0].toUpperCase() + label.slice(1))}<small>${esc(ROBUST_NOTES[name] || "")}</small></div>
+      ${bar(rows.all, "#4f8cff")}${bar(rows.hard, "#f43f5e")}</div>`;
+  }).join("");
+  $("factPorts").innerHTML = `<b>${pct(r.benign_flows_on_well_known_ports, 0)}</b> of benign flows use a destination port below 1024, but only ${pct(r.malicious_flows_on_well_known_ports, 0)} of attacks do. A port rule alone catches no attack on those ports.`;
+  const timeRule = byScenario.get("time rule only (20:00-01:59)")?.all;
+  $("factTime").innerHTML = `<b>${pct(r.malicious_flows_in_attack_hours, 0)}</b> of attacks happen between 20:00 and 01:59. A clock rule catches them all` +
+    (timeRule ? `, but also flags ${pct(timeRule.false_alarm_rate, 0)} of benign traffic.` : ".");
+  if (full && behaviour) {
+    $("robustVerdict").innerHTML = `<b>No shortcut needed</b>Without any port or time features the model still scores F1 ${behaviour.f1.toFixed(3)} (vs ${full.f1.toFixed(3)}): it detects attacks from traffic behaviour — bytes, packets, duration and rates.`;
+  }
+  if (chrono) {
+    const p = r.chronological_split;
+    $("robustChrono").textContent = `Chronological split (train before ${p.test_period[0].slice(0, 16)}, test after): the later period contains no attacks, so it can only measure false alarms on unseen benign traffic — ${pct(chrono.false_alarm_rate, 1)} (${fmt(Math.round(chrono.false_alarm_rate * chrono.flows))} of ${fmt(chrono.flows)} flows).`;
+  }
+  $("robustPanel").hidden = false;
+}
+
 // ---------- boot ----------
 (async () => {
   summary = await fetch("/api/summary").then((r) => r.json());
@@ -372,7 +443,7 @@ function renderModel(m) {
     $("presets").append(b);
   }
   fillForm(summary.presets["Normal web browsing"]);
-  renderModel(m); renderStats();
+  renderModel(m); renderRobustness(summary.robustness); renderStats();
 })();
 </script>
 </body>

@@ -231,7 +231,8 @@ internet connection. The dashboard has three tabs:
   force). Each verdict lists which measurements fall outside the range of
   normal training traffic.
 - **How the model works:** pipeline overview, test metrics, confusion matrix,
-  ROC curve, feature importance, and the cross-validation comparison.
+  ROC curve, feature importance, the cross-validation comparison, and the
+  robustness checks (shortcut baselines and ablations from stage 6).
 
 ## Repository layout
 

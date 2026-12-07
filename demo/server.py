@@ -24,6 +24,7 @@ from src.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
 METRICS_PATH = cfg.REPORTS / "model_metrics.json"
+ROBUSTNESS_PATH = cfg.REPORTS / "robustness.json"  # optional: written by pipeline stage 6
 PAGE = Path(__file__).with_name("index.html")
 # Protocol codes without a configured name (3-5 in the capture) are scored as missing.
 OTHER_PROTOCOL = "OTHER"
@@ -77,7 +78,8 @@ def load_state():
         "duration": round(float(r.duration), 3), "risk": round(float(r.risk), 4),
         "predicted": int(r.risk >= threshold), "actual": int(r.label),
     } for r in test.itertuples()]
-    summary = {"metrics": metrics, "presets": PRESETS, "protocols": PROTOCOLS, "stream_size": len(stream),
+    robustness = json.loads(ROBUSTNESS_PATH.read_text(encoding="utf-8")) if ROBUSTNESS_PATH.exists() else None
+    summary = {"metrics": metrics, "robustness": robustness, "presets": PRESETS, "protocols": PROTOCOLS, "stream_size": len(stream),
                "test_malicious": int(test[cfg.LABEL].sum())}
     return model, threshold, normal_range, stream, summary
 
