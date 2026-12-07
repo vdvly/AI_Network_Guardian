@@ -66,3 +66,9 @@ PROTOCOL_CODE_MAP: dict[int, str] | None = {
     1: "UDP",
     2: "ICMP",
 }
+
+# Model selection and scoring settings.
+CV_FOLDS = 5
+# A flow is flagged as malicious when its predicted risk reaches this value.
+DECISION_THRESHOLD = 0.5
+MODEL_FILE = "guardian_model.joblib"

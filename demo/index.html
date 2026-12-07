@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Network Guardian</title>
+<style>
+  :root {
+    --bg: #0b1120; --panel: #111a2e; --panel-2: #16213a; --line: #24314f;
+    --text: #e6ecf7; --muted: #8b9bb8; --accent: #4f8cff;
+    --ok: #22c55e; --ok-bg: rgba(34,197,94,.12); --bad: #f43f5e; --bad-bg: rgba(244,63,94,.13);
+    --warn: #f59e0b; --radius: 12px;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: #0d1527; flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; letter-spacing: .2px; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+  .chip { margin-left: auto; display: flex; gap: 8px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; font-size: 12.5px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 4px rgba(34,197,94,.18); }
+  nav { display: flex; gap: 4px; padding: 0 28px; border-bottom: 1px solid var(--line); background: #0d1527; }
+  nav button { background: none; border: 0; color: var(--muted); padding: 12px 14px; font: inherit; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--text); border-color: var(--accent); }
+  main { padding: 22px 28px 40px; max-width: 1400px; margin: 0 auto; }
+  section[hidden] { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .row { display: grid; gap: 16px; margin-bottom: 16px; }
+  .kpis { grid-template-columns: repeat(4, 1fr); }
+  .kpi .v { font-size: 28px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .s { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .kpi.bad .v { color: var(--bad); } .kpi.ok .v { color: var(--ok); }
+  .two { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+  .controls { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  .btn:hover { filter: brightness(1.1); }
+  select, input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; width: 100%; }
+  .controls select { width: auto; }
+  .muted { color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 7px 8px; border-bottom: 1px solid rgba(36,49,79,.6); white-space: nowrap; }
+  tr.threat td { background: var(--bad-bg); }
+  tr.fresh { animation: flash .9s ease-out; }
+  @keyframes flash { from { background: rgba(79,140,255,.25); } }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid rgba(244,63,94,.4); }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid rgba(34,197,94,.35); }
+  .riskbar { display: inline-block; width: 70px; height: 6px; background: var(--panel-2); border-radius: 3px; vertical-align: middle; margin-right: 6px; overflow: hidden; }
+  .riskbar i { display: block; height: 100%; }
+  .table-wrap { overflow-x: auto; }
+  .alerts { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+  .alerts li { padding: 9px 10px; border-left: 3px solid var(--bad); background: var(--panel-2); border-radius: 6px; margin-bottom: 8px; }
+  .alerts li b { color: var(--bad); }
+  .alerts li.miss { border-color: var(--warn); } .alerts li.miss b { color: var(--warn); }
+  .alerts .empty { border-color: var(--line); color: var(--muted); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .presets button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 999px; padding: 7px 13px; cursor: pointer; font: inherit; }
+  .presets button.attack { border-color: rgba(244,63,94,.45); }
+  .presets button:hover { border-color: var(--accent); }
+  .form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+  .form label { font-size: 12px; color: var(--muted); display: grid; gap: 5px; }
+  .verdict { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+  .verdict .big { font-size: 30px; font-weight: 800; letter-spacing: .02em; }
+  .verdict .big.bad { color: var(--bad); } .verdict .big.ok { color: var(--ok); }
+  .flag { color: var(--warn); font-weight: 600; }
+  .err { color: var(--bad); margin-top: 10px; min-height: 18px; }
+  .metrics { grid-template-columns: repeat(5, 1fr); }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cm { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; font-variant-numeric: tabular-nums; }
+  .cm div { padding: 14px 8px; text-align: center; border-radius: 8px; }
+  .cm .h { color: var(--muted); font-size: 12px; padding: 6px; }
+  .cm .good { background: var(--ok-bg); color: var(--ok); font-size: 22px; font-weight: 700; }
+  .cm .badc { background: var(--bad-bg); color: var(--bad); font-size: 22px; font-weight: 700; }
+  .cm small { display: block; font-size: 11px; font-weight: 500; color: var(--muted); }
+  .steps { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .steps span { background: var(--panel-2); border: 1px solid var(--line); padding: 7px 11px; border-radius: 8px; font-size: 12.5px; }
+  .steps span.hl { border-color: var(--accent); color: #cfe0ff; }
+  .steps em { color: var(--muted); font-style: normal; }
+  tr.sel td { color: #cfe0ff; font-weight: 600; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  @media (max-width: 1000px) {
+    .kpis, .metrics { grid-template-columns: repeat(2, 1fr); }
+    .two, .three { grid-template-columns: 1fr; }
+    .form { grid-template-columns: 1fr 1fr; }
+    header, nav, main { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="#1d3b75" stroke="#4f8cff" stroke-width="1.5"/>
+    <path d="m8.5 12 2.5 2.5 4.5-5" stroke="#e6ecf7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div>
+    <h1>AI Network Guardian</h1>
+    <p>Machine-learning intrusion detection on network flows</p>
+  </div>
+  <div class="chip"><span class="dot" id="liveDot"></span><span id="modelChip">Loading model…</span></div>
+</header>
+<nav>
+  <button data-tab="monitor" class="active">Live monitor</button>
+  <button data-tab="analyze">Analyze a flow</button>
+  <button data-tab="model">How the model works</button>
+</nav>
+
+<main>
+  <!-- LIVE MONITOR -->
+  <section id="monitor">
+    <div class="controls">
+      <button class="btn" id="toggle">▶ Start monitoring</button>
+      <label class="muted">Speed
+        <select id="speed">
+          <option value="1">1 flow / tick</option>
+          <option value="3" selected>3 flows / tick</option>
+          <option value="10">10 flows / tick</option>
+        </select>
+      </label>
+      <button class="btn ghost" id="reset">Reset</button>
+      <span class="muted" id="sourceNote"></span>
+    </div>
+    <div class="row kpis">
+      <div class="panel kpi"><h2>Flows analysed</h2><div class="v" id="kFlows">0</div><div class="s">replayed from the held-out test set</div></div>
+      <div class="panel kpi bad"><h2>Threats flagged</h2><div class="v" id="kThreats">0</div><div class="s" id="kThreatShare">0% of traffic</div></div>
+      <div class="panel kpi ok"><h2>Live accuracy</h2><div class="v" id="kAcc">–</div><div class="s">verdict vs. true label</div></div>
+      <div class="panel kpi"><h2>Mistakes</h2><div class="v" id="kErr">0</div><div class="s" id="kErrDetail">0 false alarms · 0 missed</div></div>
+    </div>
+    <div class="row two">
+      <div class="panel">
+        <h2>Traffic feed</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Source</th><th>Destination</th><th>Proto</th><th>Bytes</th><th>Risk</th><th>Verdict</th><th>Truth</th></tr></thead>
+            <tbody id="feed"><tr><td colspan="8" class="muted">Press “Start monitoring” to replay traffic through the model.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="display:grid; gap:16px; align-content:start">
+        <div class="panel">
+          <h2>Threat alerts</h2>
+          <ul class="alerts" id="alerts"><li class="empty">No threats detected yet.</li></ul>
+        </div>
+        <div class="panel">
+          <h2>Traffic timeline</h2>
+          <svg id="timeline" viewBox="0 0 320 120" width="100%" role="img" aria-label="Benign and malicious flows per tick"></svg>
+          <div class="muted" style="font-size:12px"><span style="color:#4f8cff">■</span> benign &nbsp; <span style="color:#f43f5e">■</span> flagged as threat</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ANALYZE -->
+  <section id="analyze" hidden>
+    <div class="row two">
+      <div class="panel">
+        <h2>Describe a network flow</h2>
+        <div class="presets" id="presets"></div>
+        <form class="form" id="flowForm">
+          <label>Source IP<input name="src_ip" required></label>
+          <label>Destination IP<input name="dst_ip" required></label>
+          <label>Protocol<select name="protocol" id="protoSel"></select></label>
+          <label>Source port<input name="source_port" type="number" min="0" max="65535" required></label>
+          <label>Destination port<input name="destination_port" type="number" min="0" max="65535" required></label>
+          <label>Time<input name="time" type="datetime-local" step="1" required></label>
+          <label>Duration (seconds)<input name="duration" type="number" step="any" min="0" required></label>
+          <label>Packets<input name="packet_count" type="number" min="1" required></label>
+          <label>Bytes sent<input name="bytes_sent" type="number" min="0" required></label>
+          <label>Bytes received<input name="bytes_received" type="number" min="0" required></label>
+          <div style="grid-column: 1 / -1; display:flex; gap:10px; align-items:center">
+            <button class="btn" type="submit">Analyze flow</button>
+            <span class="muted">The model scores the flow exactly like live traffic.</span>
+          </div>
+        </form>
+        <div class="err" id="formErr"></div>
+      </div>
+      <div class="panel" id="resultPanel">
+        <h2>Verdict</h2>
+        <div id="result" class="muted">Pick a scenario or enter values, then press “Analyze flow”.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODEL -->
+  <section id="model" hidden>
+    <div class="panel" style="margin-bottom:16px">
+      <h2>Pipeline</h2>
+      <div class="steps">
+        <span>Raw capture <em>10,005 flows</em></span>→<span>Clean &amp; validate</span>→<span>Stratified split <em>80 / 20</em></span>→
+        <span>Feature enrichment</span>→<span>Preprocess <em>fit on train only</em></span>→
+        <span class="hl">Train 3 models <em>5-fold CV</em></span>→<span class="hl">Test once <em>held-out</em></span>→<span class="hl">Live scoring</span>
+      </div>
+    </div>
+    <div class="row metrics" id="metricCards"></div>
+    <div class="row three">
+      <div class="panel"><h2>Confusion matrix (test set)</h2><div class="cm" id="cm"></div></div>
+      <div class="panel"><h2>ROC curve (test set)</h2><svg id="roc" viewBox="0 0 260 220" width="100%"></svg></div>
+      <div class="panel"><h2>What the model looks at</h2><div id="features"></div></div>
+    </div>
+    <div class="panel">
+      <h2>Model selection — cross-validation on the training set only</h2>
+      <div class="table-wrap"><table id="cvTable"></table></div>
+      <p class="muted" id="selectionNote" style="margin:10px 0 0"></p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (x, d = 1) => (100 * x).toFixed(d) + "%";
+const fmt = (n) => Number(n).toLocaleString("en-US");
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let summary, timer = null, offset = 0;
+const stats = { n: 0, threats: 0, correct: 0, fp: 0, fn: 0, ticks: [] };
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
+  document.querySelectorAll("main section").forEach((s) => s.hidden = s.id !== b.dataset.tab);
+});
+
+// ---------- live monitor ----------
+function riskCell(r) {
+  const color = r >= 0.5 ? "var(--bad)" : r >= 0.2 ? "var(--warn)" : "var(--ok)";
+  return `<span class="riskbar"><i style="width:${Math.max(3, r * 100)}%;background:${color}"></i></span>${pct(r, 0)}`;
+}
+function addRows(flows) {
+  const feed = $("feed");
+  if (stats.n === 0) feed.innerHTML = "";
+  let tick = { ok: 0, bad: 0 };
+  for (const f of flows) {
+    stats.n++; stats.threats += f.predicted; stats.correct += f.predicted === f.actual;
+    stats.fp += f.predicted && !f.actual; stats.fn += !f.predicted && f.actual;
+    f.predicted ? tick.bad++ : tick.ok++;
+    const tr = document.createElement("tr");
+    tr.className = "fresh" + (f.predicted ? " threat" : "");
+    const truth = f.actual ? "malicious" : "benign";
+    const right = f.predicted === f.actual;
+    tr.innerHTML = `<td class="mono">${f.time}</td><td class="mono">${esc(f.src)}</td><td class="mono">${esc(f.dst)}</td>
+      <td>${esc(f.protocol)}</td><td>${fmt(f.bytes)}</td><td>${riskCell(f.risk)}</td>
+      <td>${f.predicted ? '<span class="badge bad">THREAT</span>' : '<span class="badge ok">BENIGN</span>'}</td>
+      <td title="${truth}">${right ? '<span style="color:var(--ok)">✓</span>' : '<span style="color:var(--warn)">✗ ' + truth + "</span>"}</td>`;
+    feed.prepend(tr);
+    if (f.predicted || f.actual) addAlert(f);
+  }
+  while (feed.children.length > 14) feed.lastChild.remove();
+  stats.ticks.push(tick); if (stats.ticks.length > 32) stats.ticks.shift();
+  renderStats();
+}
+function addAlert(f) {
+  const list = $("alerts");
+  list.querySelector(".empty")?.remove();
+  const li = document.createElement("li");
+  const missed = !f.predicted;
+  if (missed) li.className = "miss";
+  li.innerHTML = `<b>${missed ? "Missed attack" : f.actual ? "Threat detected" : "False alarm"}</b> · ${f.time} · risk ${pct(f.risk, 0)}<br>
+    <span class="mono muted">${esc(f.src)} → ${esc(f.dst)}</span><br>
+    <span class="muted">${fmt(f.packets)} packets · ${fmt(f.bytes)} bytes · ${f.duration}s</span>`;
+  list.prepend(li);
+  while (list.children.length > 8) list.lastChild.remove();
+}
+function renderStats() {
+  $("kFlows").textContent = fmt(stats.n);
+  $("kThreats").textContent = fmt(stats.threats);
+  $("kThreatShare").textContent = (stats.n ? pct(stats.threats / stats.n) : "0%") + " of traffic";
+  $("kAcc").textContent = stats.n ? pct(stats.correct / stats.n) : "–";
+  $("kErr").textContent = stats.fp + stats.fn;
+  $("kErrDetail").textContent = `${stats.fp} false alarm${stats.fp === 1 ? "" : "s"} · ${stats.fn} missed`;
+  const svg = $("timeline"), W = 320, H = 110, n = 32, bw = W / n;
+  const max = Math.max(1, ...stats.ticks.map((t) => t.ok + t.bad));
+  svg.innerHTML = `<line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#24314f"/>` + stats.ticks.map((t, i) => {
+    const x = (n - stats.ticks.length + i) * bw + 2, hOk = (t.ok / max) * (H - 8), hBad = (t.bad / max) * (H - 8);
+    return `<rect x="${x}" y="${H - hOk}" width="${bw - 4}" height="${hOk}" fill="#4f8cff" rx="2"/>
+            <rect x="${x}" y="${H - hOk - hBad}" width="${bw - 4}" height="${hBad}" fill="#f43f5e" rx="2"/>`;
+  }).join("");
+}
+async function tick() {
+  try {
+    const r = await fetch(`/api/stream?offset=${offset}&n=${$("speed").value}`).then((r) => r.json());
+    offset = r.next; addRows(r.flows);
+  } catch { stop(); $("sourceNote").textContent = "Lost connection to the demo server."; }
+}
+function start() { timer = setInterval(tick, 900); tick(); $("toggle").textContent = "❚❚ Pause"; $("liveDot").classList.add("live"); }
+function stop() { clearInterval(timer); timer = null; $("toggle").textContent = "▶ Resume monitoring"; $("liveDot").classList.remove("live"); }
+$("toggle").onclick = () => timer ? stop() : start();
+$("reset").onclick = () => {
+  stop(); offset = 0; Object.assign(stats, { n: 0, threats: 0, correct: 0, fp: 0, fn: 0, ticks: [] });
+  $("feed").innerHTML = '<tr><td colspan="8" class="muted">Press “Start monitoring” to replay traffic through the model.</td></tr>';
+  $("alerts").innerHTML = '<li class="empty">No threats detected yet.</li>';
+  $("toggle").textContent = "▶ Start monitoring"; renderStats();
+};
+
+// ---------- analyze a flow ----------
+function nowLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 19); }
+function fillForm(values) {
+  const form = $("flowForm");
+  for (const [k, v] of Object.entries(values)) if (form.elements[k]) form.elements[k].value = v;
+  if (!form.elements.time.value) form.elements.time.value = nowLocal();
+}
+function gauge(risk, bad) {
+  const a = Math.PI * (1 - risk), x = 60 + 48 * Math.cos(a), y = 58 - 48 * Math.sin(a);
+  const col = bad ? "#f43f5e" : "#22c55e";
+  return `<svg viewBox="0 0 120 70" width="130"><path d="M12 58 A48 48 0 0 1 108 58" fill="none" stroke="#24314f" stroke-width="10" stroke-linecap="round"/>
+    ${risk > 0.004 ? `<path d="M12 58 A48 48 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)}" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round"/>` : ""}
+    <text x="60" y="56" text-anchor="middle" style="fill:#e6ecf7;font-size:17px;font-weight:700">${pct(risk, 1)}</text></svg>`;
+}
+const short = (v) => v === null ? "–" : Math.abs(v) >= 1000 ? fmt(Math.round(v)) : Number(v.toPrecision(3)).toString();
+$("flowForm").onsubmit = async (e) => {
+  e.preventDefault(); $("formErr").textContent = "";
+  const body = Object.fromEntries(new FormData(e.target));
+  const res = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await res.json();
+  if (!res.ok) { $("formErr").textContent = r.error; return; }
+  const unusual = r.signals.filter((s) => s.unusual).length;
+  $("result").className = "";
+  $("result").innerHTML = `<div class="verdict">${gauge(r.risk, r.malicious)}
+      <div><div class="big ${r.malicious ? "bad" : "ok"}">${r.malicious ? "THREAT" : "BENIGN"}</div>
+      <div class="muted">Probability of malicious traffic · alert threshold ${pct(r.threshold, 0)}</div></div></div>
+    <p class="muted" style="margin:0 0 8px">${unusual ? `${unusual} measurement${unusual > 1 ? "s" : ""} fall outside the range of normal training traffic:` : "Every measurement is within the range of normal training traffic."}</p>
+    <table><thead><tr><th>Measurement</th><th>This flow</th><th>Normal range</th><th></th></tr></thead><tbody>
+    ${r.signals.map((s) => `<tr><td>${esc(s.feature)}</td><td>${short(s.value)}</td><td class="muted">${short(s.normal_low)} – ${short(s.normal_high)}</td>
+      <td>${s.unusual ? '<span class="flag">unusual</span>' : ""}</td></tr>`).join("")}</tbody></table>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Normal range = 1st–99th percentile of benign flows in the training set.</p>`;
+};
+
+// ---------- model report ----------
+function renderModel(m) {
+  const t = m.test;
+  const cards = [["Accuracy", t.accuracy, "all verdicts correct"], ["Precision", t.precision, "alerts that were real attacks"],
+    ["Recall", t.recall, "attacks that were caught"], ["F1 score", t.f1, "balance of precision & recall"], ["ROC-AUC", t.roc_auc, "ranking quality"]];
+  $("metricCards").innerHTML = cards.map(([k, v, s]) => `<div class="panel kpi ok"><h2>${k}</h2><div class="v">${pct(v, v > 0.9999 && v < 1 ? 3 : 2)}</div><div class="s">${s}</div></div>`).join("");
+  const c = m.confusion_matrix;
+  $("cm").innerHTML = `<div></div><div class="h">Predicted benign</div><div class="h">Predicted threat</div>
+    <div class="h" style="align-self:center">Actually benign</div><div class="good">${fmt(c.tn)}<small>correct</small></div><div class="badc">${fmt(c.fp)}<small>false alarms</small></div>
+    <div class="h" style="align-self:center">Actually malicious</div><div class="badc">${fmt(c.fn)}<small>missed</small></div><div class="good">${fmt(c.tp)}<small>caught</small></div>`;
+  const P = 32, S = 180, X = (v) => P + v * S, Y = (v) => 10 + (1 - v) * S;
+  const pts = m.roc_curve.fpr.map((f, i) => `${X(f).toFixed(1)},${Y(m.roc_curve.tpr[i]).toFixed(1)}`).join(" ");
+  $("roc").innerHTML = `<rect x="${P}" y="10" width="${S}" height="${S}" fill="none" stroke="#24314f"/>
+    <line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="#8b9bb8" stroke-dasharray="4 4"/>
+    <polyline points="${X(0)},${Y(0)} ${pts}" fill="none" stroke="#4f8cff" stroke-width="2.5"/>
+    <text x="${P + S / 2}" y="210" text-anchor="middle">False positive rate</text>
+    <text x="12" y="${10 + S / 2}" text-anchor="middle" transform="rotate(-90 12 ${10 + S / 2})">True positive rate</text>
+    <text x="${P + S - 4}" y="${Y(0.06)}" text-anchor="end" style="fill:#cfe0ff">AUC ${t.roc_auc.toFixed(5)}</text>
+    <text x="${P}" y="${S + 22}" text-anchor="middle">0</text><text x="${P + S}" y="${S + 22}" text-anchor="middle">1</text>`;
+  const fx = m.top_features.filter((f) => f.importance > 0).slice(0, 8), fmax = Math.max(...fx.map((f) => f.importance));
+  $("features").innerHTML = fx.map((f) => `<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;font-size:12.5px">
+      <span>${esc(f.feature.replaceAll("_", " "))}</span><span class="muted">${f.importance.toFixed(3)}</span></div>
+      <div class="riskbar" style="width:100%;height:7px;margin-top:4px"><i style="width:${(100 * f.importance / fmax).toFixed(1)}%;background:#4f8cff"></i></div></div>`).join("")
+    + '<p class="muted" style="font-size:12px;margin:6px 0 0">Permutation importance: how much F1 drops if the feature is shuffled.</p>';
+  $("cvTable").innerHTML = `<thead><tr><th>Model</th><th>ROC-AUC</th><th>F1</th><th>Precision</th><th>Recall</th><th>F1 std</th></tr></thead><tbody>` +
+    m.cv_comparison.map((r) => `<tr class="${r.model === m.selected_model ? "sel" : ""}"><td>${esc(r.model.replaceAll("_", " "))}${r.model === m.selected_model ? " ★ selected" : ""}</td>
+      <td>${r.roc_auc.toFixed(4)}</td><td>${r.f1.toFixed(4)}</td><td>${r.precision.toFixed(4)}</td><td>${r.recall.toFixed(4)}</td><td>${r.f1_std.toFixed(4)}</td></tr>`).join("") + "</tbody>";
+  $("selectionNote").textContent = `Selection rule: ${m.selection}. Trained on ${fmt(m.train_rows)} flows, evaluated once on ${fmt(m.test_rows)} unseen flows.`;
+}
+
+// ---------- boot ----------
+(async () => {
+  summary = await fetch("/api/summary").then((r) => r.json());
+  const m = summary.metrics;
+  $("modelChip").textContent = `${m.selected_model.replaceAll("_", " ")} · test F1 ${m.test.f1.toFixed(3)}`;
+  $("sourceNote").textContent = `${fmt(summary.stream_size)} unseen test flows (${fmt(summary.test_malicious)} malicious), replayed in time order`;
+  $("protoSel").innerHTML = summary.protocols.map((p) => `<option>${p}</option>`).join("");
+  const benign = ["Normal web browsing", "DNS lookup"];
+  for (const [name, values] of Object.entries(summary.presets)) {
+    const b = document.createElement("button");
+    b.textContent = name; b.className = benign.includes(name) ? "" : "attack";
+    b.onclick = () => { fillForm({ ...values, time: nowLocal() }); $("flowForm").requestSubmit(); };
+    $("presets").append(b);
+  }
+  fillForm(summary.presets["Normal web browsing"]);
+  renderModel(m); renderStats();
+})();
+</script>
+</body>
+</html>

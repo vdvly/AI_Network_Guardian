@@ -1,0 +1,222 @@
+{
+  "selected_model": "gradient_boosting",
+  "threshold": 0.5,
+  "selection": "highest mean F1 (then ROC-AUC) in 5-fold stratified CV on TRAIN",
+  "train_rows": 8004,
+  "test_rows": 2001,
+  "test": {
+    "accuracy": 0.9985007496251874,
+    "precision": 0.9950248756218906,
+    "recall": 0.9975062344139651,
+    "f1": 0.9962640099626401,
+    "roc_auc": 0.9999922069825437
+  },
+  "confusion_matrix": {
+    "tn": 1598,
+    "fp": 2,
+    "fn": 1,
+    "tp": 400
+  },
+  "roc_curve": {
+    "fpr": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.00062,
+      0.00062,
+      0.00125,
+      0.02062,
+      0.02438,
+      0.02625,
+      0.03125,
+      0.0325,
+      0.03562,
+      0.05562,
+      0.0575,
+      0.05875,
+      0.10875,
+      0.84312,
+      0.84625,
+      0.85,
+      0.8775,
+      0.87875,
+      0.88062,
+      0.88125,
+      0.89562,
+      0.8975,
+      0.90438,
+      0.90875,
+      0.91188,
+      0.91312,
+      0.91438,
+      0.91562,
+      0.92,
+      0.925,
+      0.9275,
+      0.92938,
+      0.93562,
+      0.93812,
+      0.94,
+      0.94375,
+      0.94562,
+      0.94812,
+      0.95625,
+      0.9575,
+      0.95812,
+      0.96188,
+      0.96438,
+      0.97125,
+      0.97312,
+      0.975,
+      0.97875,
+      0.98438,
+      1.0
+    ],
+    "tpr": [
+      0.0,
+      0.00249,
+      0.00748,
+      0.02244,
+      0.02743,
+      0.03242,
+      0.03741,
+      0.06234,
+      0.06484,
+      0.77805,
+      0.99252,
+      0.99252,
+      0.99501,
+      0.99501,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "cv_comparison": [
+    {
+      "model": "gradient_boosting",
+      "roc_auc": 0.99999,
+      "f1": 0.99844,
+      "precision": 0.99751,
+      "recall": 0.99938,
+      "f1_std": 0.0017
+    },
+    {
+      "model": "random_forest",
+      "roc_auc": 0.99999,
+      "f1": 0.99782,
+      "precision": 0.99628,
+      "recall": 0.99938,
+      "f1_std": 0.00158
+    },
+    {
+      "model": "logistic_regression",
+      "roc_auc": 0.99854,
+      "f1": 0.95323,
+      "precision": 0.9186,
+      "recall": 0.99065,
+      "f1_std": 0.00623
+    }
+  ],
+  "top_features": [
+    {
+      "feature": "dst_port_range_well_known",
+      "importance": 0.35142
+    },
+    {
+      "feature": "bytes_received",
+      "importance": 0.11591
+    },
+    {
+      "feature": "packet_count",
+      "importance": 0.11391
+    },
+    {
+      "feature": "duration",
+      "importance": 0.08762
+    },
+    {
+      "feature": "hour",
+      "importance": 0.03385
+    },
+    {
+      "feature": "protocol_TCP",
+      "importance": 0.01373
+    },
+    {
+      "feature": "bytes_sent",
+      "importance": 0.00404
+    },
+    {
+      "feature": "packets_per_sec",
+      "importance": 0.0
+    },
+    {
+      "feature": "bytes_received_per_sec",
+      "importance": 0.0
+    },
+    {
+      "feature": "total_bytes",
+      "importance": 0.0
+    },
+    {
+      "feature": "out_in_byte_ratio",
+      "importance": 0.0
+    },
+    {
+      "feature": "total_bytes_per_packet",
+      "importance": 0.0
+    }
+  ]
+}

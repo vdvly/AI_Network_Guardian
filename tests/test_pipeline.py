@@ -8,7 +8,14 @@ import pandas as pd
 
 from src import config as cfg
 from src.cleaning import clean_data
-from src.enrichment import add_flow_features, safe_divide
+from src.enrichment import (
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    add_flow_features,
+    model_frame,
+    safe_divide,
+)
+from src.training import compare_models, candidate_models
 from src.transformation import transform_data
 
 
@@ -88,6 +95,40 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(enriched.loc[0, "src_port_range"], "well_known")
         self.assertEqual(enriched.loc[0, "same_subnet_24"], 1.0)
         self.assertEqual(enriched.loc[1, "is_weekend"], 1.0)
+
+
+    def test_model_frame_selects_shared_model_columns(self) -> None:
+        frame = sample_flows()
+        frame[cfg.TIME] = pd.to_datetime(frame[cfg.TIME])
+        frame[cfg.SRC_IP] = frame[cfg.SRC_IP].map(
+            lambda value: str(ipaddress.IPv4Address(value))
+        )
+        frame[cfg.DST_IP] = frame[cfg.DST_IP].map(
+            lambda value: str(ipaddress.IPv4Address(value))
+        )
+
+        matrix = model_frame(add_flow_features(frame))
+
+        self.assertEqual(
+            matrix.columns.tolist(),
+            [*NUMERIC_FEATURES, *CATEGORICAL_FEATURES],
+        )
+        self.assertNotIn(cfg.LABEL, matrix.columns)
+
+
+class TrainingTests(unittest.TestCase):
+    def test_compare_models_ranks_every_candidate_by_f1(self) -> None:
+        generator = np.random.default_rng(cfg.RANDOM_STATE)
+        target = pd.Series(np.repeat([0, 1], 30))
+        features = generator.normal(size=(60, 3)) + target.to_numpy()[:, None] * 2
+
+        comparison = compare_models(features, target, candidate_models())
+
+        self.assertEqual(
+            set(comparison["model"]),
+            {"logistic_regression", "random_forest", "gradient_boosting"},
+        )
+        self.assertTrue(comparison["f1"].is_monotonic_decreasing)
 
 
 class TransformationTests(unittest.TestCase):

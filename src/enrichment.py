@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isnan
 from numbers import Real
@@ -53,6 +54,22 @@ LOG_FEATURES = (
     "bytes_sent_per_sec",
     "bytes_received_per_sec",
     "total_bytes_per_sec",
+)
+
+# Model inputs shared by enrichment, training, and live scoring.
+NUMERIC_FEATURES: tuple[str, ...] = (
+    *cfg.NUMERIC_COLS,
+    *(
+        feature
+        for feature in DERIVED_FEATURES
+        if feature not in ("src_port_range", "dst_port_range")
+    ),
+)
+CATEGORICAL_FEATURES: tuple[str, ...] = (
+    cfg.PROTOCOL,
+    "src_port_range",
+    "dst_port_range",
+    *((cfg.SRC_IP, cfg.DST_IP) if cfg.INCLUDE_IDENTIFIERS else ()),
 )
 
 
@@ -167,12 +184,12 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
     return enriched
 
 
-def _model_frame(
+def model_frame(
     frame: pd.DataFrame,
-    numeric_features: list[str],
-    categorical_features: list[str],
+    numeric_features: Sequence[str] = NUMERIC_FEATURES,
+    categorical_features: Sequence[str] = CATEGORICAL_FEATURES,
 ) -> pd.DataFrame:
-    """Select model columns and coerce them into numeric/categorical forms."""
+    """Select model columns from enriched flows and coerce their types."""
     model_data: pd.DataFrame = pd.DataFrame(index=frame.index)
     for column in numeric_features:
         model_data[column] = pd.to_numeric(frame[column], errors="coerce")
@@ -300,18 +317,8 @@ def run_enrichment() -> EnrichmentResult:
 
     # Define predictor columns separately from target and raw context.
     _save_feature_dictionary()
-    numeric_features = list(cfg.NUMERIC_COLS) + [
-        feature
-        for feature in DERIVED_FEATURES
-        if feature not in ("src_port_range", "dst_port_range")
-    ]
-    categorical_features = [
-        cfg.PROTOCOL,
-        "src_port_range",
-        "dst_port_range",
-    ]
-    if cfg.INCLUDE_IDENTIFIERS:
-        categorical_features.extend([cfg.SRC_IP, cfg.DST_IP])
+    numeric_features = list(NUMERIC_FEATURES)
+    categorical_features = list(CATEGORICAL_FEATURES)
 
     # Check for individual features that may encode the target unusually well.
     leakage = _leakage_report(
@@ -322,10 +329,10 @@ def run_enrichment() -> EnrichmentResult:
     print("Single-feature power above 0.95:")
     print(leakage.loc[leakage["single_feature_power"] > 0.95, "feature"].tolist())
 
-    train_matrix = _model_frame(
+    train_matrix = model_frame(
         train_enriched, numeric_features, categorical_features
     )
-    test_matrix = _model_frame(test_enriched, numeric_features, categorical_features)
+    test_matrix = model_frame(test_enriched, numeric_features, categorical_features)
     # Choose log transforms using training statistics only.
     log_features: list[str] = []
     for column in LOG_FEATURES:

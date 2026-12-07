@@ -19,6 +19,7 @@ from src import config as cfg
 from src.cleaning import run_cleaning
 from src.enrichment import run_enrichment
 from src.integration import run_integration
+from src.training import run_training
 from src.transformation import run_transformation
 
 
@@ -51,6 +52,7 @@ def main() -> None:
         ("transformation", run_transformation),
         ("integration", run_integration),
         ("enrichment", run_enrichment),
+        ("training", run_training),
     ]
     completed_stages: list[str] = []
     graph_number = 0
