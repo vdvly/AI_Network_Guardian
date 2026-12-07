@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -56,9 +57,12 @@ def _feature_plan(frame: pd.DataFrame) -> tuple[dict[str, object], pd.DataFrame]
     return plan, column_summary
 
 
-def split_data(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Split rows using the configured deterministic strategy."""
-    if cfg.SPLIT_STRATEGY == "time":
+def split_data(
+    frame: pd.DataFrame,
+    strategy: Literal["stratified", "time"] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split rows deterministically; ``strategy`` defaults to the configured one."""
+    if (strategy or cfg.SPLIT_STRATEGY) == "time":
         # A chronological cut avoids training on future observations.
         ordered = frame.sort_values(cfg.TIME)
         split_index = int(len(ordered) * (1 - cfg.TEST_SIZE))

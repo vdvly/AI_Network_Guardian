@@ -15,6 +15,12 @@ from src.enrichment import (
     model_frame,
     safe_divide,
 )
+from src.integration import split_data
+from src.robustness import (
+    port_rule_predictions,
+    score_predictions,
+    time_rule_predictions,
+)
 from src.training import compare_models, candidate_models
 from src.transformation import transform_data
 
@@ -129,6 +135,30 @@ class TrainingTests(unittest.TestCase):
             {"logistic_regression", "random_forest", "gradient_boosting"},
         )
         self.assertTrue(comparison["f1"].is_monotonic_decreasing)
+
+
+class RobustnessTests(unittest.TestCase):
+    def test_rule_baselines_use_port_and_clock_only(self) -> None:
+        frame = sample_flows()
+        frame[cfg.TIME] = pd.to_datetime(["2024-01-01 21:00:00", "2024-01-01 09:00:00"])
+
+        self.assertEqual(port_rule_predictions(frame).tolist(), [1, 0])
+        self.assertEqual(time_rule_predictions(frame).tolist(), [1, 0])
+
+    def test_scores_leave_recall_empty_without_malicious_flows(self) -> None:
+        scores = score_predictions(pd.Series([0, 0, 0]), np.array([0, 1, 0]))
+
+        self.assertTrue(np.isnan(scores["recall"]))
+        self.assertAlmostEqual(scores["false_alarm_rate"], 1 / 3)
+
+    def test_time_split_keeps_later_flows_for_testing(self) -> None:
+        frame = pd.concat([sample_flows()] * 5, ignore_index=True)
+        frame[cfg.TIME] = pd.date_range("2024-01-01", periods=len(frame), freq="h")
+
+        train, test = split_data(frame, strategy="time")
+
+        self.assertLess(train[cfg.TIME].max(), test[cfg.TIME].min())
+        self.assertEqual(len(test), 2)
 
 
 class TransformationTests(unittest.TestCase):

@@ -198,6 +198,30 @@ def model_frame(
     return model_data
 
 
+def choose_log_features(
+    train_matrix: pd.DataFrame,
+    numeric_features: Sequence[str],
+) -> list[str]:
+    """Pick log1p candidates that are non-negative, varied, and right-skewed in TRAIN."""
+    log_features: list[str] = []
+    for column in LOG_FEATURES:
+        if column not in numeric_features:
+            continue
+        feature_values: pd.Series = train_matrix[column]
+        minimum: float = np.asarray(
+            feature_values.min(),
+            dtype=np.float64,
+        ).item()
+        unique_values: int = feature_values.nunique()
+        skewness: float = np.asarray(
+            feature_values.skew(),
+            dtype=np.float64,
+        ).item()
+        if minimum >= 0 and unique_values > 2 and skewness > 2:
+            log_features.append(column)
+    return log_features
+
+
 def _leakage_report(
     frame: pd.DataFrame,
     numeric_features: list[str],
@@ -228,10 +252,10 @@ def _leakage_report(
     return leakage.sort_values("single_feature_power", ascending=False)
 
 
-def _preprocessor(
-    numeric_features: list[str],
-    categorical_features: list[str],
-    log_features: list[str],
+def build_preprocessor(
+    numeric_features: Sequence[str],
+    categorical_features: Sequence[str],
+    log_features: Sequence[str],
 ) -> ColumnTransformer:
     """Build separate imputation/scaling pipelines for each feature family."""
     plain_numeric_features = [
@@ -271,9 +295,9 @@ def _preprocessor(
 
     # Omit empty feature groups so ColumnTransformer receives only valid blocks.
     transformers = [
-        ("num_log", log_pipeline, log_features),
+        ("num_log", log_pipeline, list(log_features)),
         ("num", numeric_pipeline, plain_numeric_features),
-        ("cat", categorical_pipeline, categorical_features),
+        ("cat", categorical_pipeline, list(categorical_features)),
     ]
     return ColumnTransformer(
         [block for block in transformers if block[2]],
@@ -334,29 +358,10 @@ def run_enrichment() -> EnrichmentResult:
     )
     test_matrix = model_frame(test_enriched, numeric_features, categorical_features)
     # Choose log transforms using training statistics only.
-    log_features: list[str] = []
-    for column in LOG_FEATURES:
-        if column not in numeric_features:
-            continue
-        feature_values: pd.Series = train_matrix[column]
-        minimum: float = np.asarray(
-            feature_values.min(),
-            dtype=np.float64,
-        ).item()
-        unique_values: int = feature_values.nunique()
-        skewness: float = np.asarray(
-            feature_values.skew(),
-            dtype=np.float64,
-        ).item()
-        if (
-            minimum >= 0
-            and unique_values > 2
-            and skewness > 2
-        ):
-            log_features.append(column)
+    log_features = choose_log_features(train_matrix, numeric_features)
 
     # Fit every learned preprocessing step on training features only.
-    preprocessor = _preprocessor(
+    preprocessor = build_preprocessor(
         numeric_features,
         categorical_features,
         log_features,
