@@ -203,11 +203,14 @@ Run the focused unit tests with:
 python -m unittest tests.test_pipeline
 ```
 
-For strict type checking, install the development dependencies and run Pyright:
+For type checking and linting, install the development dependencies and run
+Pyright and Ruff:
 
 ```bash
 python -m pip install -r requirements-dev.txt
 pyright
+ruff check .
+ruff format --check .
 ```
 
 Pyright is configured to check against Python 3.14, matching the development
