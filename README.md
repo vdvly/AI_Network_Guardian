@@ -165,8 +165,11 @@ source .venv/bin/activate
 ### 2. Install dependencies
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
+
+This installs the runtime dependencies and the project itself in editable
+mode, so notebooks and scripts can import `src` from any directory.
 
 ### 3. Provide the raw capture
 
@@ -208,6 +211,7 @@ For type checking and linting, install the development dependencies and run
 Pyright and Ruff:
 
 ```bash
+python -m pip install -e .
 python -m pip install -r requirements-dev.txt
 pyright
 ruff check .
@@ -267,6 +271,7 @@ internet connection. Interactive API docs are available at
 ├── tests/
 │   ├── test_demo_server.py  # Demo API contract tests
 │   └── test_pipeline.py     # Cleaning, feature, training, and robustness tests
+├── pyproject.toml           # Package metadata and editable install
 ├── requirements.txt
 └── README.md
 ```
