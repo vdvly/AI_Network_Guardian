@@ -1,7 +1,7 @@
 """AI Network Guardian live demo: replays held-out flows through the trained model and scores custom flows.
 
 Run from the repository root (after scripts/run_pipeline.py):  python demo/server.py
-Uses only the standard library plus the project's existing dependencies.
+Serves the dashboard and JSON API with FastAPI and uvicorn.
 """
 
 from __future__ import annotations
@@ -9,16 +9,27 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from typing import Annotated, Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import joblib
 import pandas as pd
+import uvicorn
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from src import config as cfg
 from src.enrichment import add_flow_features, model_frame
@@ -32,14 +43,6 @@ PAGE = Path(__file__).with_name("index.html")
 # Protocol codes without a configured name (3-5 in the capture) are scored as missing.
 OTHER_PROTOCOL = "OTHER"
 PROTOCOLS = [*(cfg.PROTOCOL_CODE_MAP or {}).values(), OTHER_PROTOCOL]
-INPUT_FIELDS = {
-    cfg.SRC_PORT: int,
-    cfg.DST_PORT: int,
-    cfg.DURATION: float,
-    cfg.PACKETS: int,
-    cfg.BYTES_SENT: int,
-    cfg.BYTES_RECEIVED: int,
-}
 # Features shown to explain a verdict, compared with the benign range seen in TRAIN.
 EXPLAIN = {
     cfg.DURATION: "Duration (s)",
@@ -110,51 +113,123 @@ PRESETS = {
 }
 
 
-def num(v):
-    return None if pd.isna(v) else round(float(v), 4)
+class PredictRequest(BaseModel):
+    """Validate a flow submitted by the dashboard form."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    src_ip: str
+    dst_ip: str
+    protocol: str
+    source_port: int = Field(ge=0, le=65535)
+    destination_port: int = Field(ge=0, le=65535)
+    time: str | None = None
+    duration: float = Field(ge=0)
+    packet_count: int = Field(gt=0)
+    bytes_sent: int = Field(ge=0)
+    bytes_received: int = Field(ge=0)
 
 
-def endpoint(ip, port) -> str:
-    ip = "?" if pd.isna(ip) else ip
-    return f"{ip}:{'?' if pd.isna(port) else int(port)}"
+class Signal(BaseModel):
+    """One measurement compared with the benign range seen in TRAIN."""
+
+    feature: str
+    value: float | None
+    normal_low: float | None
+    normal_high: float | None
+    unusual: bool
 
 
-def load_state():
+class ScoreResponse(BaseModel):
+    """Verdict and supporting measurements for one scored flow."""
+
+    risk: float
+    malicious: bool
+    threshold: float
+    signals: list[Signal]
+
+
+class StreamResponse(BaseModel):
+    """A batch of held-out TEST flows and the next replay offset."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    flows: list[dict[str, Any]]
+    next_offset: int = Field(alias="next")
+
+
+@dataclass
+class DemoState:
+    """Model artifacts and precomputed replay data shared by every request."""
+
+    model: Any
+    threshold: float
+    normal_range: dict[str, tuple[float, float]]
+    stream: list[dict[str, Any]]
+    summary: dict[str, Any]
+
+
+def num(value: float) -> float | None:
+    """Round a measurement for JSON, mapping missing values to null."""
+    return None if pd.isna(value) else round(float(value), 4)
+
+
+def endpoint(ip: str | float | None, port: int | None) -> str:
+    """Format an endpoint for the traffic feed, using '?' for missing values."""
+    address = "?" if pd.isna(ip) else str(ip)
+    return f"{address}:{'?' if pd.isna(port) else port}"
+
+
+def load_state() -> DemoState:
+    """Load the trained model, TRAIN benign ranges, and the TEST replay stream."""
     if not MODEL_PATH.exists() or not METRICS_PATH.exists():
-        sys.exit("Model not found. Run `python scripts/run_pipeline.py` first.")
+        raise RuntimeError(
+            "Model not found. Run `python scripts/run_pipeline.py` first."
+        )
     model = joblib.load(MODEL_PATH)
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-    threshold = metrics["threshold"]
+    threshold = float(metrics["threshold"])
 
     train = add_flow_features(
         pd.read_csv(cfg.DATA_PROCESSED / "train.csv", parse_dates=[cfg.TIME])
     )
     benign = train[train[cfg.LABEL] == 0]
+    if benign.empty:
+        raise RuntimeError("TRAIN split has no benign flows; rerun the pipeline.")
     normal_range = {
-        c: (float(benign[c].quantile(0.01)), float(benign[c].quantile(0.99)))
-        for c in EXPLAIN
+        column: (
+            float(benign[column].quantile(0.01)),
+            float(benign[column].quantile(0.99)),
+        )
+        for column in EXPLAIN
     }
 
     # Held-out TEST flows (never seen in training) replayed in time order.
     test = pd.read_csv(
         cfg.DATA_PROCESSED / "test.csv", parse_dates=[cfg.TIME]
-    ).sort_values([cfg.TIME, "row_id"])
+    ).sort_values([cfg.TIME, cfg.ROW_ID])
+    if test.empty:
+        raise RuntimeError("TEST split is empty; rerun the pipeline.")
     test["risk"] = model.predict_proba(model_frame(add_flow_features(test)))[:, 1]
     stream = [
         {
-            "id": int(r.row_id),
-            "time": r.time.strftime("%H:%M:%S"),
-            "src": endpoint(r.source_ip_int, r.source_port),
-            "dst": endpoint(r.destination_ip_int, r.destination_port),
-            "protocol": OTHER_PROTOCOL if pd.isna(r.protocol) else r.protocol,
-            "bytes": int(r.bytes_sent + r.bytes_received),
-            "packets": int(r.packet_count),
-            "duration": round(float(r.duration), 3),
-            "risk": round(float(r.risk), 4),
-            "predicted": int(r.risk >= threshold),
-            "actual": int(r.label),
+            "id": int(record[cfg.ROW_ID]),
+            "time": record[cfg.TIME].strftime("%H:%M:%S"),
+            "src": endpoint(record[cfg.SRC_IP], record[cfg.SRC_PORT]),
+            "dst": endpoint(record[cfg.DST_IP], record[cfg.DST_PORT]),
+            "protocol": (
+                OTHER_PROTOCOL
+                if pd.isna(record[cfg.PROTOCOL])
+                else record[cfg.PROTOCOL]
+            ),
+            "bytes": int(record[cfg.BYTES_SENT] + record[cfg.BYTES_RECEIVED]),
+            "packets": int(record[cfg.PACKETS]),
+            "duration": round(float(record[cfg.DURATION]), 3),
+            "risk": round(float(record["risk"]), 4),
+            "predicted": int(record["risk"] >= threshold),
+            "actual": int(record[cfg.LABEL]),
         }
-        for r in test.itertuples()
+        for record in test.to_dict(orient="records")
     ]
     robustness = (
         json.loads(ROBUSTNESS_PATH.read_text(encoding="utf-8"))
@@ -169,124 +244,174 @@ def load_state():
         "stream_size": len(stream),
         "test_malicious": int(test[cfg.LABEL].sum()),
     }
-    return model, threshold, normal_range, stream, summary
+    return DemoState(
+        model=model,
+        threshold=threshold,
+        normal_range=normal_range,
+        stream=stream,
+        summary=summary,
+    )
 
 
-MODEL, THRESHOLD, NORMAL_RANGE, STREAM, SUMMARY = load_state()
-
-
-def score_flow(payload: dict) -> dict:
-    row = {
-        cfg.TIME: pd.to_datetime(payload.get("time") or pd.Timestamp.now()),
-        cfg.SRC_IP: str(payload["src_ip"]).strip(),
-        cfg.DST_IP: str(payload["dst_ip"]).strip(),
-        cfg.PROTOCOL: str(payload["protocol"]),
-    }
-    for field, cast in INPUT_FIELDS.items():
-        row[field] = cast(payload[field])
-    if row[cfg.PROTOCOL] not in PROTOCOLS:
+def score_flow(payload: PredictRequest, state: DemoState) -> ScoreResponse:
+    """Score one flow with the exported pipeline and explain the verdict."""
+    if payload.protocol not in PROTOCOLS:
         raise ValueError(f"protocol must be one of {PROTOCOLS}")
-    if row[cfg.PROTOCOL] == OTHER_PROTOCOL:
-        row[cfg.PROTOCOL] = float("nan")  # same as an unnamed code in test.csv
-    if (
-        row[cfg.PACKETS] <= 0
-        or min(row[cfg.DURATION], row[cfg.BYTES_SENT], row[cfg.BYTES_RECEIVED]) < 0
-    ):
-        raise ValueError(
-            "packets must be positive; duration and byte counts cannot be negative"
-        )
-    if not all(0 <= row[p] <= 65535 for p in (cfg.SRC_PORT, cfg.DST_PORT)):
-        raise ValueError("ports must be between 0 and 65535")
-    row[cfg.BYTES_PER_PACKET] = (
-        row[cfg.BYTES_SENT] / row[cfg.PACKETS]
-    )  # same definition as the raw capture
-
-    enriched = add_flow_features(
-        pd.DataFrame([row])
-    )  # raises ValueError on a malformed IP address
-    risk = float(MODEL.predict_proba(model_frame(enriched))[0, 1])
-    signals = []
-    for col, label in EXPLAIN.items():
-        value, (lo, hi) = float(enriched[col].iloc[0]), NORMAL_RANGE[col]
-        signals.append(
-            {
-                "feature": label,
-                "value": num(value),
-                "normal_low": num(lo),
-                "normal_high": num(hi),
-                "unusual": not lo <= value <= hi,
-            }
-        )
-    return {
-        "risk": round(risk, 4),
-        "malicious": risk >= THRESHOLD,
-        "threshold": THRESHOLD,
-        "signals": signals,
+    row: dict[str, Any] = {
+        cfg.TIME: pd.to_datetime(payload.time or pd.Timestamp.now()),
+        cfg.SRC_IP: payload.src_ip,
+        cfg.DST_IP: payload.dst_ip,
+        cfg.SRC_PORT: payload.source_port,
+        cfg.DST_PORT: payload.destination_port,
+        cfg.PROTOCOL: (
+            float("nan") if payload.protocol == OTHER_PROTOCOL else payload.protocol
+        ),
+        cfg.DURATION: payload.duration,
+        cfg.PACKETS: payload.packet_count,
+        cfg.BYTES_SENT: payload.bytes_sent,
+        cfg.BYTES_RECEIVED: payload.bytes_received,
+        cfg.BYTES_PER_PACKET: payload.bytes_sent / payload.packet_count,
     }
+    enriched = add_flow_features(pd.DataFrame([row]))
+    risk = float(state.model.predict_proba(model_frame(enriched))[0, 1])
 
-
-class Handler(BaseHTTPRequestHandler):
-    def send(self, status: int, body: bytes, kind: str) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", kind)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def json(self, data, status: int = 200) -> None:
-        self.send(status, json.dumps(data).encode("utf-8"), "application/json")
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
-        elif url.path == "/api/summary":
-            self.json(SUMMARY)
-        elif url.path == "/api/stream":
-            q = parse_qs(url.query)
-            offset = int(q.get("offset", ["0"])[0]) % len(STREAM)
-            n = max(1, min(int(q.get("n", ["5"])[0]), 50))
-            batch = [STREAM[(offset + i) % len(STREAM)] for i in range(n)]
-            self.json({"flows": batch, "next": (offset + n) % len(STREAM)})
-        else:
-            self.json({"error": "not found"}, 404)
-
-    def do_POST(self):
-        if urlparse(self.path).path != "/api/predict":
-            return self.json({"error": "not found"}, 404)
-        try:
-            payload = json.loads(
-                self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"
+    signals: list[Signal] = []
+    for column, label in EXPLAIN.items():
+        value = float(enriched[column].iloc[0])
+        low, high = state.normal_range[column]
+        signals.append(
+            Signal(
+                feature=label,
+                value=num(value),
+                normal_low=num(low),
+                normal_high=num(high),
+                unusual=not low <= value <= high,
             )
-            self.json(score_flow(payload))
-        except KeyError as missing:
-            self.json({"error": f"missing field {missing}"}, 400)
-        except (ValueError, TypeError) as error:
-            self.json({"error": str(error)}, 400)
+        )
+    return ScoreResponse(
+        risk=round(risk, 4),
+        malicious=risk >= state.threshold,
+        threshold=state.threshold,
+        signals=signals,
+    )
 
-    def log_message(self, *args):  # keep the console quiet during the demo
-        pass
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """Load the model and replay data once, when the server starts."""
+    state = load_state()
+    app.state.demo = state
+    metrics = state.summary["metrics"]
+    print(
+        "AI Network Guardian demo  |  "
+        f"model: {metrics['selected_model']}  |  test F1 {metrics['test']['f1']:.3f}",
+        flush=True,
+    )
+    yield
+
+
+app = FastAPI(title="AI Network Guardian demo", lifespan=lifespan)
+
+
+def get_demo_state(request: Request) -> DemoState:
+    """Return the state loaded during application startup."""
+    state: DemoState = request.app.state.demo
+    return state
+
+
+State = Annotated[DemoState, Depends(get_demo_state)]
+
+
+@app.middleware("http")
+async def no_store(_request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Keep the browser from caching API responses and the dashboard page."""
+    response = await call_next(_request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation_error(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Return form-level validation errors in the dashboard's error shape."""
+    errors = exc.errors()
+    if not errors:
+        return JSONResponse({"error": "invalid request"}, status_code=400)
+    error = errors[0]
+    location = ".".join(str(part) for part in error["loc"] if part != "body")
+    message = (
+        f"missing field '{location}'"
+        if error["type"] == "missing"
+        else f"{location}: {error['msg']}"
+    )
+    return JSONResponse({"error": message}, status_code=400)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def handle_http_error(
+    _request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    """Return HTTP errors in the dashboard's error shape."""
+    detail = "not found" if exc.status_code == 404 else str(exc.detail)
+    return JSONResponse(
+        {"error": detail},
+        status_code=exc.status_code,
+        headers=exc.headers,
+    )
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+async def index() -> FileResponse:
+    """Serve the dashboard page."""
+    return FileResponse(PAGE)
+
+
+@app.get("/api/summary")
+async def get_summary(state: State) -> dict[str, Any]:
+    """Return model metrics, robustness results, presets, and protocol names."""
+    return state.summary
+
+
+@app.get("/api/stream")
+async def get_stream(state: State, offset: int = 0, n: int = 5) -> StreamResponse:
+    """Return the next batch of held-out TEST flows in replay order."""
+    if not state.stream:
+        raise HTTPException(status_code=503, detail="no flows available")
+    offset %= len(state.stream)
+    n = max(1, min(n, 50))
+    flows = [state.stream[(offset + index) % len(state.stream)] for index in range(n)]
+    return StreamResponse(
+        flows=flows,
+        next=(offset + n) % len(state.stream),
+    )
+
+
+@app.post("/api/predict")
+async def predict(payload: PredictRequest, state: State) -> ScoreResponse:
+    """Score a custom flow and return the verdict with supporting measurements."""
+    try:
+        return score_flow(payload, state)
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 def main() -> None:
+    """Parse demo options and serve the dashboard with uvicorn."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    url = f"http://127.0.0.1:{args.port}/"
-    m = SUMMARY["metrics"]
-    print(
-        f"AI Network Guardian demo  |  model: {m['selected_model']}  |  test F1 {m['test']['f1']:.3f}"
-    )
-    print(f"Open {url}  (Ctrl+C to stop)")
+
+    url = f"http://{args.host}:{args.port}/"
+    print(f"Open {url}  (Ctrl+C to stop)", flush=True)
     if not args.no_browser:
-        webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopped.")
+        timer = threading.Timer(1.0, webbrowser.open, args=(url,))
+        timer.daemon = True
+        timer.start()
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

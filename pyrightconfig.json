@@ -2,7 +2,8 @@
   "include": [
     "src",
     "scripts",
-    "tests"
+    "tests",
+    "demo"
   ],
   "pythonVersion": "3.14",
   "typeCheckingMode": "strict",

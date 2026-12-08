@@ -197,10 +197,10 @@ To explore a stage interactively, open the notebooks in Jupyter and run the
 cells from top to bottom. The runner is the recommended path when you need a
 repeatable, headless execution.
 
-Run the focused unit tests with:
+Run the test suite with:
 
 ```bash
-python -m unittest tests.test_pipeline
+python -m unittest discover -s tests
 ```
 
 For type checking and linting, install the development dependencies and run
@@ -222,9 +222,11 @@ interpreter; the pipeline's runtime minimum remains Python 3.10.
 python demo/server.py
 ```
 
-This opens `http://127.0.0.1:8000/` in your browser (use `--port` to change the
-port, `--no-browser` to skip opening it). It needs no extra packages and no
-internet connection. The dashboard has three tabs:
+This opens `http://127.0.0.1:8000/` in your browser (use `--host` to bind a
+different address, `--port` to change the port, `--no-browser` to skip opening
+it). The server runs on FastAPI and uvicorn from `requirements.txt` and needs no
+internet connection. Interactive API docs are available at
+`http://127.0.0.1:8000/docs`. The dashboard has three tabs:
 
 - **Live monitor:** replays the 2,001 held-out TEST flows in time order through
   the model, showing a traffic feed, threat alerts, live accuracy against the
@@ -245,7 +247,7 @@ internet connection. The dashboard has three tabs:
 │   ├── raw/                 # Source network-traffic capture
 │   └── processed/           # Cleaned, split, and model-ready tables
 ├── demo/
-│   ├── server.py            # Live demo server (standard library only)
+│   ├── server.py            # FastAPI live demo server
 │   └── index.html           # Dashboard page
 ├── models/                  # Train-fitted preprocessor and classifier
 ├── notebooks/               # Ordered pipeline stages (01-06)
@@ -262,6 +264,7 @@ internet connection. The dashboard has three tabs:
 │   ├── training.py          # Model selection, evaluation, and export
 │   └── transformation.py    # Canonical datetime, protocol, port, and IP values
 ├── tests/
+│   ├── test_demo_server.py  # Demo API contract tests
 │   └── test_pipeline.py     # Cleaning, feature, training, and robustness tests
 ├── requirements.txt
 └── README.md
