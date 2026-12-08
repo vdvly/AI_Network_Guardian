@@ -90,9 +90,13 @@ def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
     """Divide numeric series, using zero for zero denominators and NaN if missing."""
     numerator = pd.to_numeric(numerator, errors="coerce")
     denominator = pd.to_numeric(denominator, errors="coerce")
-    return (numerator / denominator).where(denominator > 0, 0).where(
-        numerator.notna() & denominator.notna(),
-        np.nan,
+    return (
+        (numerator / denominator)
+        .where(denominator > 0, 0)
+        .where(
+            numerator.notna() & denominator.notna(),
+            np.nan,
+        )
     )
 
 
@@ -119,7 +123,9 @@ def _ip_string(value: object) -> str | None:
         return value
     if isinstance(value, Real) and isnan(value):
         return None
-    raise TypeError(f"IP address must be text or missing, received {type(value).__name__}")
+    raise TypeError(
+        f"IP address must be text or missing, received {type(value).__name__}"
+    )
 
 
 def _private_address(value: object) -> float:
@@ -145,9 +151,7 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
 
     # Traffic totals and rates describe volume and speed for this individual flow.
     enriched["total_bytes"] = total_bytes
-    enriched["total_bytes_per_packet"] = safe_divide(
-        total_bytes, enriched[cfg.PACKETS]
-    )
+    enriched["total_bytes_per_packet"] = safe_divide(total_bytes, enriched[cfg.PACKETS])
     enriched["out_in_byte_ratio"] = safe_divide(
         enriched[cfg.BYTES_SENT], enriched[cfg.BYTES_RECEIVED]
     )
@@ -160,9 +164,7 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
     enriched["bytes_received_per_sec"] = safe_divide(
         enriched[cfg.BYTES_RECEIVED], enriched[cfg.DURATION]
     )
-    enriched["total_bytes_per_sec"] = safe_divide(
-        total_bytes, enriched[cfg.DURATION]
-    )
+    enriched["total_bytes_per_sec"] = safe_divide(total_bytes, enriched[cfg.DURATION])
     # Keep zero-duration flows identifiable rather than relying only on rates.
     enriched["is_zero_duration"] = (enriched[cfg.DURATION] == 0).astype(float)
     enriched["src_port_range"] = _port_range(enriched[cfg.SRC_PORT])
@@ -353,9 +355,7 @@ def run_enrichment() -> EnrichmentResult:
     print("Single-feature power above 0.95:")
     print(leakage.loc[leakage["single_feature_power"] > 0.95, "feature"].tolist())
 
-    train_matrix = model_frame(
-        train_enriched, numeric_features, categorical_features
-    )
+    train_matrix = model_frame(train_enriched, numeric_features, categorical_features)
     test_matrix = model_frame(test_enriched, numeric_features, categorical_features)
     # Choose log transforms using training statistics only.
     log_features = choose_log_features(train_matrix, numeric_features)
@@ -369,7 +369,9 @@ def run_enrichment() -> EnrichmentResult:
     preprocessor.fit(train_matrix)
     transformed_train = preprocessor.transform(train_matrix)
     transformed_test = preprocessor.transform(test_matrix)
-    if not isinstance(transformed_train, np.ndarray) or not isinstance(transformed_test, np.ndarray):
+    if not isinstance(transformed_train, np.ndarray) or not isinstance(
+        transformed_test, np.ndarray
+    ):
         raise TypeError("Preprocessor returned an unsupported matrix type")
     feature_names: list[str] = list(preprocessor.get_feature_names_out())
 

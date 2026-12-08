@@ -17,7 +17,9 @@ def _protocol_name(value: object) -> str | None:
     if value is None or value is pd.NA:
         return None
     if not isinstance(value, Real):
-        raise TypeError(f"Protocol code must be numeric, received {type(value).__name__}")
+        raise TypeError(
+            f"Protocol code must be numeric, received {type(value).__name__}"
+        )
     numeric_value = float(value)
     if isnan(numeric_value):
         return None
@@ -30,7 +32,9 @@ def _format_ipv4(value: object) -> str | None:
     if value is None or value is pd.NA:
         return None
     if not isinstance(value, Real):
-        raise TypeError(f"IPv4 address must be numeric, received {type(value).__name__}")
+        raise TypeError(
+            f"IPv4 address must be numeric, received {type(value).__name__}"
+        )
     numeric_value = float(value)
     if isnan(numeric_value):
         return None

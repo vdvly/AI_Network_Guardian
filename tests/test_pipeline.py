@@ -102,7 +102,6 @@ class EnrichmentTests(unittest.TestCase):
         self.assertEqual(enriched.loc[0, "same_subnet_24"], 1.0)
         self.assertEqual(enriched.loc[1, "is_weekend"], 1.0)
 
-
     def test_model_frame_selects_shared_model_columns(self) -> None:
         frame = sample_flows()
         frame[cfg.TIME] = pd.to_datetime(frame[cfg.TIME])

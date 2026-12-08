@@ -76,7 +76,9 @@ def compare_models(
     )
     rows: list[dict[str, object]] = []
     for name, model in candidates.items():
-        scores = cross_validate(model, features, target, cv=folds, scoring=list(CV_SCORES))
+        scores = cross_validate(
+            model, features, target, cv=folds, scoring=list(CV_SCORES)
+        )
         row: dict[str, object] = {"model": name}
         for score in CV_SCORES:
             row[score] = float(np.mean(scores[f"test_{score}"]))
@@ -84,15 +86,21 @@ def compare_models(
         rows.append(row)
 
     comparison = pd.DataFrame(rows)
-    return comparison.sort_values(["f1", "roc_auc"], ascending=False).reset_index(drop=True)
+    return comparison.sort_values(["f1", "roc_auc"], ascending=False).reset_index(
+        drop=True
+    )
 
 
 def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     """Read the preprocessed matrices and labels written by enrichment."""
     x_train = pd.read_csv(cfg.DATA_PROCESSED / "X_train.csv", index_col=cfg.ROW_ID)
     x_test = pd.read_csv(cfg.DATA_PROCESSED / "X_test.csv", index_col=cfg.ROW_ID)
-    y_train = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[cfg.LABEL]
-    y_test = pd.read_csv(cfg.DATA_PROCESSED / "y_test.csv", index_col=cfg.ROW_ID)[cfg.LABEL]
+    y_train = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[
+        cfg.LABEL
+    ]
+    y_test = pd.read_csv(cfg.DATA_PROCESSED / "y_test.csv", index_col=cfg.ROW_ID)[
+        cfg.LABEL
+    ]
     if not (x_train.index.equals(y_train.index) and x_test.index.equals(y_test.index)):
         raise ValueError("Feature matrices and labels are not aligned by row_id")
     return x_train, x_test, y_train.astype(int), y_test.astype(int)
@@ -180,7 +188,9 @@ def run_training() -> TrainingResult:
     # Thin the ROC curve so the demo payload stays small.
     false_positive_rate, true_positive_rate, _ = roc_curve(y_test, risk)
     keep = np.unique(
-        np.linspace(0, len(false_positive_rate) - 1, min(len(false_positive_rate), 60)).astype(int)
+        np.linspace(
+            0, len(false_positive_rate) - 1, min(len(false_positive_rate), 60)
+        ).astype(int)
     )
     metrics: dict[str, Any] = {
         "selected_model": best_name,

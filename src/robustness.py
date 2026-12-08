@@ -94,9 +94,7 @@ def score_predictions(
         "flows": int(len(labels)),
         "malicious": int(labels.sum()),
         "accuracy": float(accuracy_score(labels, predicted)),
-        "precision": (
-            float(precision_score(labels, predicted)) if flagged else np.nan
-        ),
+        "precision": (float(precision_score(labels, predicted)) if flagged else np.nan),
         "recall": float(recall_score(labels, predicted)) if has_malicious else np.nan,
         "f1": float(f1_score(labels, predicted)) if has_malicious else np.nan,
         "false_alarm_rate": (
@@ -125,7 +123,10 @@ def fit_and_score(
     log_features = choose_log_features(train_matrix, numeric_features)
     pipeline = Pipeline(
         [
-            ("preprocess", build_preprocessor(numeric_features, categorical, log_features)),
+            (
+                "preprocess",
+                build_preprocessor(numeric_features, categorical, log_features),
+            ),
             ("classifier", candidate_models()[model_name]),
         ]
     )
@@ -180,7 +181,9 @@ def _plot(table: pd.DataFrame) -> None:
 def run_robustness() -> RobustnessResult:
     """Run every robustness scenario and save the comparison table and details."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    metrics = json.loads((cfg.REPORTS / "model_metrics.json").read_text(encoding="utf-8"))
+    metrics = json.loads(
+        (cfg.REPORTS / "model_metrics.json").read_text(encoding="utf-8")
+    )
     model_name = str(metrics["selected_model"])
     threshold = float(metrics["threshold"])
 
@@ -191,11 +194,25 @@ def run_robustness() -> RobustnessResult:
     # 1. The exported model on the stratified split, as reported by training.
     guardian = joblib.load(cfg.MODELS / cfg.MODEL_FILE)
     risk = guardian.predict_proba(model_frame(add_flow_features(test)))[:, 1]
-    _add_rows(rows, "trained model (stratified split)", test, (risk >= threshold).astype(int), risk)
+    _add_rows(
+        rows,
+        "trained model (stratified split)",
+        test,
+        (risk >= threshold).astype(int),
+        risk,
+    )
 
     # 2. One-line rules that use nothing but the destination port or the clock.
-    _add_rows(rows, "port rule only (dst port >= 1024)", test, port_rule_predictions(test), None)
-    _add_rows(rows, "time rule only (20:00-01:59)", test, time_rule_predictions(test), None)
+    _add_rows(
+        rows,
+        "port rule only (dst port >= 1024)",
+        test,
+        port_rule_predictions(test),
+        None,
+    )
+    _add_rows(
+        rows, "time rule only (20:00-01:59)", test, time_rule_predictions(test), None
+    )
 
     # 3. Same model type, retrained with shortcut features removed.
     ablations = (
@@ -205,11 +222,19 @@ def run_robustness() -> RobustnessResult:
     )
     for scenario, excluded in ablations:
         ablation_risk = fit_and_score(train, test, model_name, excluded)
-        _add_rows(rows, scenario, test, (ablation_risk >= threshold).astype(int), ablation_risk)
+        _add_rows(
+            rows,
+            scenario,
+            test,
+            (ablation_risk >= threshold).astype(int),
+            ablation_risk,
+        )
 
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
     # The later period contains no attacks, so only false alarms can be measured.
-    flows = pd.read_csv(cfg.DATA_PROCESSED / "flows_transformed.csv", parse_dates=[cfg.TIME])
+    flows = pd.read_csv(
+        cfg.DATA_PROCESSED / "flows_transformed.csv", parse_dates=[cfg.TIME]
+    )
     time_train, time_test = split_data(flows, strategy="time")
     time_risk = fit_and_score(time_train, time_test, model_name)
     _add_rows(
@@ -237,8 +262,14 @@ def run_robustness() -> RobustnessResult:
             time_rule_predictions(train.loc[train[cfg.LABEL] == 1]).mean()
         ),
         "chronological_split": {
-            "train_period": [str(time_train[cfg.TIME].min()), str(time_train[cfg.TIME].max())],
-            "test_period": [str(time_test[cfg.TIME].min()), str(time_test[cfg.TIME].max())],
+            "train_period": [
+                str(time_train[cfg.TIME].min()),
+                str(time_train[cfg.TIME].max()),
+            ],
+            "test_period": [
+                str(time_test[cfg.TIME].min()),
+                str(time_test[cfg.TIME].max()),
+            ],
             "train_malicious_share": float(time_train[cfg.LABEL].mean()),
             "test_malicious_share": float(time_test[cfg.LABEL].mean()),
         },

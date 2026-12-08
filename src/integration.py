@@ -74,9 +74,7 @@ def split_data(
         test_size=cfg.TEST_SIZE,
         random_state=cfg.RANDOM_STATE,
     )
-    train_indices, test_indices = next(
-        splitter.split(frame, frame[cfg.LABEL])
-    )
+    train_indices, test_indices = next(splitter.split(frame, frame[cfg.LABEL]))
     train: pd.DataFrame = frame.iloc[np.asarray(train_indices, dtype=int)].copy()
     test: pd.DataFrame = frame.iloc[np.asarray(test_indices, dtype=int)].copy()
     return train, test
@@ -109,11 +107,15 @@ def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
     context_columns = [cfg.ROW_ID, cfg.TIME, *identifiers, *port_columns]
     # Detect identical candidate features/context occurring on both sides.
     comparison_columns = list(dict.fromkeys([*feature_columns, *context_columns[1:]]))
-    overlap_count = train[comparison_columns].merge(
-        test[comparison_columns].drop_duplicates(),
-        on=comparison_columns,
-        how="inner",
-    ).shape[0]
+    overlap_count = (
+        train[comparison_columns]
+        .merge(
+            test[comparison_columns].drop_duplicates(),
+            on=comparison_columns,
+            how="inner",
+        )
+        .shape[0]
+    )
 
     # Store reproducibility settings and a leakage-oriented overlap count.
     split_metadata: dict[str, str | float | int] = {

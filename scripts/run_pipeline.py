@@ -69,9 +69,7 @@ def main() -> None:
         "stages": completed_stages,
         "graphs": sorted(path.name for path in BUILD.glob("graph_*.png")),
         "plot_directory": str(cfg.PLOTS.relative_to(cfg.ROOT)),
-        "processed_outputs": sorted(
-            path.name for path in cfg.DATA_PROCESSED.iterdir()
-        ),
+        "processed_outputs": sorted(path.name for path in cfg.DATA_PROCESSED.iterdir()),
         "model_outputs": sorted(path.name for path in cfg.MODELS.iterdir()),
     }
     (BUILD / "pipeline_success.json").write_text(

@@ -114,12 +114,8 @@ def _outlier_summary(frame: pd.DataFrame) -> pd.DataFrame:
                 "column": column,
                 "outliers": int(outlier_mask.sum()),
                 "share": float(outlier_mask.mean()),
-                "share_in_normal": float(
-                    outlier_mask[frame[cfg.LABEL] == 0].mean()
-                ),
-                "share_in_anomalous": float(
-                    outlier_mask[frame[cfg.LABEL] == 1].mean()
-                ),
+                "share_in_normal": float(outlier_mask[frame[cfg.LABEL] == 0].mean()),
+                "share_in_anomalous": float(outlier_mask[frame[cfg.LABEL] == 1].mean()),
             }
         )
 
