@@ -21,7 +21,7 @@ from src.robustness import (
     score_predictions,
     time_rule_predictions,
 )
-from src.training import compare_models, candidate_models
+from src.training import candidate_models, compare_models
 from src.transformation import transform_data
 
 
