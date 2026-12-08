@@ -195,7 +195,8 @@ completed stages, generated graphs, processed outputs, and model outputs.
 
 To explore a stage interactively, open the notebooks in Jupyter and run the
 cells from top to bottom. The runner is the recommended path when you need a
-repeatable, headless execution.
+repeatable, headless execution. Notebooks are committed without stored outputs;
+run the cells locally to generate them.
 
 Run the test suite with:
 
