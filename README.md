@@ -24,6 +24,9 @@ prepares labelled network-flow data with a strong focus on **data quality,
 feature construction, and leakage prevention**, trains and evaluates a
 classifier, and serves it in a local **live-monitoring demo**.
 
+For a presentation-ready overview of the workflow, algorithms, and results, see
+[`docs/PRESENTATION.md`](docs/PRESENTATION.md).
+
 Starting with `data/raw/network_traffic.csv`, the pipeline:
 
 1. validates and cleans the input schema;
