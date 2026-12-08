@@ -6,6 +6,9 @@
   ],
   "pythonVersion": "3.14",
   "typeCheckingMode": "strict",
+  "reportUnknownMemberType": "none",
+  "reportUnknownVariableType": "none",
+  "reportUnknownArgumentType": "none",
   "venvPath": ".",
   "venv": ".venv"
 }

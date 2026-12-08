@@ -147,8 +147,8 @@ class RobustnessTests(unittest.TestCase):
     def test_scores_leave_recall_empty_without_malicious_flows(self) -> None:
         scores = score_predictions(pd.Series([0, 0, 0]), np.array([0, 1, 0]))
 
-        self.assertTrue(np.isnan(scores["recall"]))
-        self.assertAlmostEqual(scores["false_alarm_rate"], 1 / 3)
+        self.assertTrue(np.isnan(float(scores["recall"])))
+        self.assertAlmostEqual(float(scores["false_alarm_rate"]), 1 / 3)
 
     def test_time_split_keeps_later_flows_for_testing(self) -> None:
         frame = pd.concat([sample_flows()] * 5, ignore_index=True)

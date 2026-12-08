@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import joblib
 import matplotlib.pyplot as plt
@@ -76,8 +76,9 @@ def compare_models(
     )
     rows: list[dict[str, object]] = []
     for name, model in candidates.items():
-        scores = cross_validate(
-            model, features, target, cv=folds, scoring=list(CV_SCORES)
+        scores = cast(
+            "dict[str, Any]",
+            cross_validate(model, features, target, cv=folds, scoring=list(CV_SCORES)),
         )
         row: dict[str, object] = {"model": name}
         for score in CV_SCORES:
@@ -161,7 +162,7 @@ def run_training() -> TrainingResult:
     matrix = confusion_matrix(y_test, predicted)
     _plot_evaluation(best_name, matrix, y_test, risk)
 
-    importances = permutation_importance(
+    importances: Any = permutation_importance(
         classifier,
         test_values,
         y_test,
@@ -198,8 +199,8 @@ def run_training() -> TrainingResult:
         "selection": (
             f"highest mean F1 (then ROC-AUC) in {cfg.CV_FOLDS}-fold stratified CV on TRAIN"
         ),
-        "train_rows": int(len(y_train)),
-        "test_rows": int(len(y_test)),
+        "train_rows": len(y_train),
+        "test_rows": len(y_test),
         "test": {
             "accuracy": float(accuracy_score(y_test, predicted)),
             "precision": float(precision_score(y_test, predicted)),

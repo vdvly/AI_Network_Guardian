@@ -22,6 +22,7 @@ import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from sklearn.metrics import (
     accuracy_score,
     f1_score,
@@ -80,7 +81,7 @@ def score_predictions(
     target: pd.Series,
     predicted: np.ndarray,
     risk: np.ndarray | None = None,
-) -> dict[str, float | int | None]:
+) -> dict[str, float | int]:
     """Summarize predictions, leaving undefined metrics empty (NaN).
 
     Recall, F1, and ROC-AUC need malicious flows; precision needs at least one
@@ -91,7 +92,7 @@ def score_predictions(
     has_benign = bool((labels == 0).sum() > 0)
     flagged = bool(predicted.sum() > 0)
     return {
-        "flows": int(len(labels)),
+        "flows": len(labels),
         "malicious": int(labels.sum()),
         "accuracy": float(accuracy_score(labels, predicted)),
         "precision": (float(precision_score(labels, predicted)) if flagged else np.nan),
@@ -166,9 +167,9 @@ def _add_rows(
 def _plot(table: pd.DataFrame) -> None:
     """Compare F1 on all flows with F1 on the hard (well-known-port) cases."""
     scored = table.dropna(subset=["f1"])
-    pivot = scored.pivot(index="scenario", columns="subset", values="f1")
+    pivot: pd.DataFrame = scored.pivot(index="scenario", columns="subset", values="f1")
     pivot = pivot.loc[scored["scenario"].unique()]
-    axis = pivot.plot.barh(figsize=(9, 5), color=["#2b6cb0", "#e53e3e"])
+    axis: Axes = pivot.plot.barh(figsize=(9, 5), color=["#2b6cb0", "#e53e3e"])
     axis.invert_yaxis()
     axis.set_xlim(0, 1.05)
     axis.set_xlabel("F1 score (malicious = positive class)")
