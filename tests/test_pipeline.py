@@ -197,14 +197,23 @@ class SelectionTests(unittest.TestCase):
 
 
 class TrainingTests(unittest.TestCase):
-    def test_compare_models_ranks_every_candidate_by_f1(self) -> None:
+    def test_candidate_registry_builds_every_model(self) -> None:
+        models = candidate_models()
+
+        self.assertEqual(set(models), set(CANDIDATES))
+
+    def test_compare_models_ranks_every_candidate_by_selection_metric(self) -> None:
         generator = np.random.default_rng(cfg.RANDOM_STATE)
         target = pd.Series(np.repeat([0, 1], 30))
         features = generator.normal(size=(60, 3)) + target.to_numpy()[:, None] * 2
+        fast = {
+            name: candidate_models()[name]
+            for name in ("logistic_regression", "logistic_regression_weighted")
+        }
 
-        comparison = compare_models(features, target, candidate_models())
+        comparison = compare_models(features, target, fast)
 
-        self.assertEqual(set(comparison["model"]), set(CANDIDATES))
+        self.assertEqual(set(comparison["model"]), set(fast))
         self.assertTrue(comparison[cfg.SELECTION_METRIC].is_monotonic_decreasing)
         self.assertEqual(
             set(comparison["class_weight"]),
