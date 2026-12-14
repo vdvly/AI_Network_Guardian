@@ -208,7 +208,7 @@ def run_cleaning() -> CleaningResult:
     raw_frame: pd.DataFrame = pd.read_csv(cfg.RAW_PATH)
     result = clean_data(raw_frame)
     # Persist the cleaned table and a separate summary of unusual measurements.
-    result.frame.to_csv(cfg.DATA_PROCESSED / "flows_clean.csv", index=False)
+    result.frame.to_csv(cfg.DATA_PROCESSED / cfg.FLOWS_CLEAN_FILE, index=False)
     result.outliers.to_csv(cfg.REPORTS / "outlier_summary.csv", index=False)
 
     sns.set_theme(style="whitegrid")

@@ -111,7 +111,7 @@ def run_integration() -> IntegrationResult:
     cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
 
-    frame: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "flows_transformed.csv")
+    frame: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE)
     frame[cfg.TIME] = pd.to_datetime(frame[cfg.TIME])
     plan, column_summary = _feature_plan(frame)
     column_summary.to_csv(cfg.REPORTS / "excluded_columns.csv", index=False)
@@ -151,8 +151,8 @@ def run_integration() -> IntegrationResult:
     complete_plan: dict[str, object] = {**asdict(plan), "split": split_metadata}
 
     # Persist split tables and the plan that explains how columns were assigned.
-    train.to_csv(cfg.DATA_PROCESSED / "train.csv", index=False)
-    test.to_csv(cfg.DATA_PROCESSED / "test.csv", index=False)
+    train.to_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, index=False)
+    test.to_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE, index=False)
     (cfg.DATA_PROCESSED / "feature_plan.json").write_text(
         json.dumps(complete_plan, indent=2),
         encoding="utf-8",

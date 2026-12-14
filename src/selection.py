@@ -254,8 +254,8 @@ def _rounded(value: object) -> float | None:
 def run_selection() -> SelectionResult:
     """Select features from the TRAIN matrix and save the decision and report."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    features = pd.read_csv(cfg.DATA_PROCESSED / "X_train.csv", index_col=cfg.ROW_ID)
-    target = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[
+    features = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, index_col=cfg.ROW_ID)
+    target = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, index_col=cfg.ROW_ID)[
         cfg.LABEL
     ]
     target = target.astype(int)

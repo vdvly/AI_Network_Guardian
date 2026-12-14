@@ -82,7 +82,7 @@ class TransformationResult:
 
 def run_transformation() -> TransformationResult:
     """Read cleaned data, report a consistency check, and save transformed data."""
-    source_path = cfg.DATA_PROCESSED / "flows_clean.csv"
+    source_path = cfg.DATA_PROCESSED / cfg.FLOWS_CLEAN_FILE
     frame: pd.DataFrame = pd.read_csv(source_path)
     transformed = transform_data(frame)
 
@@ -97,5 +97,5 @@ def run_transformation() -> TransformationResult:
         f"{consistency:.1%} of rows"
     )
 
-    transformed.to_csv(cfg.DATA_PROCESSED / "flows_transformed.csv", index=False)
+    transformed.to_csv(cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, index=False)
     return TransformationResult(frame=transformed)

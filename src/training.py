@@ -242,12 +242,12 @@ def build_model_pipeline(
 
 def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     """Read the preprocessed matrices and labels written by enrichment."""
-    x_train = pd.read_csv(cfg.DATA_PROCESSED / "X_train.csv", index_col=cfg.ROW_ID)
-    x_test = pd.read_csv(cfg.DATA_PROCESSED / "X_test.csv", index_col=cfg.ROW_ID)
-    y_train = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[
+    x_train = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, index_col=cfg.ROW_ID)
+    x_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TEST_FILE, index_col=cfg.ROW_ID)
+    y_train = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, index_col=cfg.ROW_ID)[
         cfg.LABEL
     ]
-    y_test = pd.read_csv(cfg.DATA_PROCESSED / "y_test.csv", index_col=cfg.ROW_ID)[
+    y_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TEST_FILE, index_col=cfg.ROW_ID)[
         cfg.LABEL
     ]
     if not (x_train.index.equals(y_train.index) and x_test.index.equals(y_test.index)):
@@ -444,7 +444,7 @@ def run_training() -> TrainingResult:
     guardian = build_model_pipeline(preprocessor, keep_columns, classifier)
     # The column filter only needs to learn the matrix width; the other steps are already fitted.
     guardian.named_steps["select"].fit(x_train.to_numpy())
-    raw_test = pd.read_csv(cfg.DATA_PROCESSED / "test.csv", parse_dates=[cfg.TIME])
+    raw_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE, parse_dates=[cfg.TIME])
     end_to_end = guardian.predict_proba(model_frame(add_flow_features(raw_test)))[:, 1]
     if not np.allclose(end_to_end, risk):
         raise ValueError("Raw-flow pipeline does not reproduce the matrix predictions")
@@ -488,7 +488,7 @@ def run_training() -> TrainingResult:
             for feature, value in importance.head(12).items()
         ],
     }
-    (cfg.REPORTS / "model_metrics.json").write_text(
+    (cfg.REPORTS / cfg.MODEL_METRICS_FILE).write_text(
         json.dumps(metrics, indent=2),
         encoding="utf-8",
     )

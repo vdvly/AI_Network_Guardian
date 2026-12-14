@@ -497,8 +497,8 @@ def run_enrichment() -> EnrichmentResult:
     cfg.MODELS.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
 
-    train: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "train.csv")
-    test: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "test.csv")
+    train: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE)
+    test: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE)
     train[cfg.TIME] = pd.to_datetime(train[cfg.TIME])
     test[cfg.TIME] = pd.to_datetime(test[cfg.TIME])
     train_enriched = add_flow_features(train)
@@ -547,19 +547,19 @@ def run_enrichment() -> EnrichmentResult:
         transformed_train,
         columns=feature_names,
         index=train_index,
-    ).to_csv(cfg.DATA_PROCESSED / "X_train.csv")
+    ).to_csv(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE)
     pd.DataFrame(
         transformed_test,
         columns=feature_names,
         index=test_index,
-    ).to_csv(cfg.DATA_PROCESSED / "X_test.csv")
+    ).to_csv(cfg.DATA_PROCESSED / cfg.X_TEST_FILE)
 
     train_enriched[cfg.LABEL].set_axis(train_index).to_csv(
-        cfg.DATA_PROCESSED / "y_train.csv",
+        cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE,
         header=[cfg.LABEL],
     )
     test_enriched[cfg.LABEL].set_axis(test_index).to_csv(
-        cfg.DATA_PROCESSED / "y_test.csv",
+        cfg.DATA_PROCESSED / cfg.Y_TEST_FILE,
         header=[cfg.LABEL],
     )
     # Save the fitted object so downstream inference can use identical transforms.

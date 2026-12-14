@@ -37,9 +37,9 @@ from src import config as cfg
 from src.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
-METRICS_PATH = cfg.REPORTS / "model_metrics.json"
+METRICS_PATH = cfg.REPORTS / cfg.MODEL_METRICS_FILE
 ROBUSTNESS_PATH = (
-    cfg.REPORTS / "robustness.json"
+    cfg.REPORTS / cfg.ROBUSTNESS_FILE
 )  # optional: written by pipeline stage 7
 PAGE = Path(__file__).with_name("index.html")
 # Protocol codes without a configured name (3-5 in the capture) are scored as missing.
@@ -227,7 +227,7 @@ def load_state() -> DemoState:
     threshold = float(metrics["threshold"])
 
     train = add_flow_features(
-        pd.read_csv(cfg.DATA_PROCESSED / "train.csv", parse_dates=[cfg.TIME])
+        pd.read_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, parse_dates=[cfg.TIME])
     )
     benign = train[train[cfg.LABEL] == 0]
     if benign.empty:
@@ -242,7 +242,7 @@ def load_state() -> DemoState:
 
     # Held-out TEST flows (never seen in training) replayed in time order.
     test = pd.read_csv(
-        cfg.DATA_PROCESSED / "test.csv", parse_dates=[cfg.TIME]
+        cfg.DATA_PROCESSED / cfg.TEST_FILE, parse_dates=[cfg.TIME]
     ).sort_values([cfg.TIME, cfg.ROW_ID])
     if test.empty:
         raise RuntimeError("TEST split is empty; rerun the pipeline.")

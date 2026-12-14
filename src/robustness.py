@@ -234,13 +234,13 @@ def run_robustness() -> RobustnessResult:
     """Run every robustness scenario and save the comparison table and details."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
     metrics = json.loads(
-        (cfg.REPORTS / "model_metrics.json").read_text(encoding="utf-8")
+        (cfg.REPORTS / cfg.MODEL_METRICS_FILE).read_text(encoding="utf-8")
     )
     model_name = str(metrics["selected_model"])
     threshold = float(metrics["threshold"])
 
-    train = _read_split("train.csv")
-    test = _read_split("test.csv")
+    train = _read_split(cfg.TRAIN_FILE)
+    test = _read_split(cfg.TEST_FILE)
     rows: list[dict[str, Any]] = []
 
     # 1. The exported model on the stratified split, as reported by training.
@@ -290,7 +290,7 @@ def run_robustness() -> RobustnessResult:
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
     # The later period contains no attacks, so only false alarms can be measured.
     flows = pd.read_csv(
-        cfg.DATA_PROCESSED / "flows_transformed.csv", parse_dates=[cfg.TIME]
+        cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, parse_dates=[cfg.TIME]
     )
     time_train, time_test = split_data(flows, strategy="time")
     time_risk = fit_and_score(time_train, time_test, model_name)
@@ -333,7 +333,7 @@ def run_robustness() -> RobustnessResult:
         },
         "scenarios": table.round(5).replace({np.nan: None}).to_dict(orient="records"),
     }
-    (cfg.REPORTS / "robustness.json").write_text(
+    (cfg.REPORTS / cfg.ROBUSTNESS_FILE).write_text(
         json.dumps(details, indent=2),
         encoding="utf-8",
     )

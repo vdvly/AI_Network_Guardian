@@ -17,6 +17,18 @@ TEST_SIZE = 0.20
 RAW_FILE = "network_traffic.csv"
 RAW_PATH = DATA_RAW / RAW_FILE
 
+# Artifact filenames shared by a stage's writer and its readers.
+FLOWS_CLEAN_FILE = "flows_clean.csv"
+FLOWS_TRANSFORMED_FILE = "flows_transformed.csv"
+TRAIN_FILE = "train.csv"
+TEST_FILE = "test.csv"
+X_TRAIN_FILE = "X_train.csv"
+X_TEST_FILE = "X_test.csv"
+Y_TRAIN_FILE = "y_train.csv"
+Y_TEST_FILE = "y_test.csv"
+MODEL_METRICS_FILE = "model_metrics.json"
+ROBUSTNESS_FILE = "robustness.json"
+
 # Column names for the input schema and pipeline-generated row identity.
 TIME = "time"
 ROW_ID = "row_id"
