@@ -23,6 +23,7 @@ from src import config as cfg
 __all__ = [
     "CATEGORICAL_FEATURES",
     "NUMERIC_FEATURES",
+    "PORT_FEATURES",
     "TIME_FEATURES",
     "EnrichmentResult",
     "add_flow_features",
@@ -33,6 +34,9 @@ __all__ = [
     "run_enrichment",
     "safe_divide",
 ]
+
+# Port-bucket features: derived from the numeric ports, modelled as categories.
+PORT_FEATURES = ("src_port_range", "dst_port_range")
 
 # Features computed from each flow, not learned across the full dataset.
 DERIVED_FEATURES = (
@@ -77,11 +81,7 @@ TIME_FEATURES = ("hour_sin", "hour_cos", "day_of_week", "is_weekend")
 # Every numeric candidate, before the time-feature setting is applied.
 ALL_NUMERIC_FEATURES: tuple[str, ...] = (
     *cfg.NUMERIC_COLS,
-    *(
-        feature
-        for feature in DERIVED_FEATURES
-        if feature not in ("src_port_range", "dst_port_range")
-    ),
+    *(feature for feature in DERIVED_FEATURES if feature not in PORT_FEATURES),
 )
 # Model inputs shared by enrichment, training, and live scoring.
 NUMERIC_FEATURES: tuple[str, ...] = tuple(
@@ -91,8 +91,7 @@ NUMERIC_FEATURES: tuple[str, ...] = tuple(
 )
 CATEGORICAL_FEATURES: tuple[str, ...] = (
     cfg.PROTOCOL,
-    "src_port_range",
-    "dst_port_range",
+    *PORT_FEATURES,
     *((cfg.SRC_IP, cfg.DST_IP) if cfg.INCLUDE_IDENTIFIERS else ()),
 )
 

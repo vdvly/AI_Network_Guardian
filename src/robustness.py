@@ -39,6 +39,7 @@ from src import config as cfg
 from src.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
+    PORT_FEATURES,
     TIME_FEATURES,
     add_flow_features,
     build_preprocessor,
@@ -60,7 +61,6 @@ __all__ = [
 
 # Ports below this value are "well-known"; every benign flow in the capture uses one.
 WELL_KNOWN_PORT_LIMIT = 1024
-PORT_FEATURES = ("src_port_range", "dst_port_range")
 # Every malicious flow in the capture falls in this clock window (20:00-01:59).
 ATTACK_HOURS = (20, 21, 22, 23, 0, 1)
 
