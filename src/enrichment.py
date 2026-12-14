@@ -423,11 +423,11 @@ FEATURE_FORMULAS: dict[str, tuple[str, str]] = {
     "day_of_week": ("weekday, Monday = 0 ... Sunday = 6", "from the flow timestamp"),
     "is_weekend": ("1 if day_of_week >= 5 else 0", "from the flow timestamp"),
     "src_is_private": (
-        "1 if the source IP is private (RFC 1918) else 0",
+        "1 if the source IP is private/reserved per ipaddress.is_private else 0",
         "missing IP -> missing",
     ),
     "dst_is_private": (
-        "1 if the destination IP is private else 0",
+        "1 if the destination IP is private/reserved per ipaddress.is_private else 0",
         "missing IP -> missing",
     ),
     "same_subnet_24": (
