@@ -45,6 +45,10 @@ def transform_data(frame: pd.DataFrame) -> pd.DataFrame:
     """Return a copy with canonical datetime, protocol, port, and IP values.
 
     Keeping this operation on a copy leaves the input frame unchanged.
+
+    Raises:
+        TypeError: if a protocol code or IP address is not numeric.
+        ValueError: if a timestamp or IPv4 address cannot be parsed.
     """
     transformed = frame.copy()
     # Standardize timestamp parsing and protocol labels for consistent analysis.

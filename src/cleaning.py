@@ -126,6 +126,9 @@ def clean_data(raw_frame: pd.DataFrame) -> CleaningResult:
 
     Missing labels and exact duplicate records are removed; invalid feature
     values are retained as missing values and described in the audit log.
+
+    Raises:
+        ValueError: if required columns are missing or the label is not binary.
     """
     _validate_schema(raw_frame)
 

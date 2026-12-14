@@ -146,17 +146,29 @@ def _private_address(value: object) -> float:
     return float(ipaddress.ip_address(address).is_private)
 
 
-def _network_24(value: object) -> ipaddress.IPv4Network | None:
-    """Return the IPv4 /24 network containing an address, if it is present."""
+def _network_24(value: object) -> ipaddress.IPv4Network | ipaddress.IPv6Network | None:
+    """Return the /24 network containing an address, if it is present.
+
+    The network uses the address's own version, so IPv4 and IPv6 are accepted
+    consistently with ``_private_address``.
+    """
     address = _ip_string(value)
     if address is None:
         return None
-    return ipaddress.IPv4Network(f"{address}/24", strict=False)
+    return ipaddress.ip_network(f"{address}/24", strict=False)
 
 
 def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
-    """Return a copy with per-flow traffic, time, port, and IP context features."""
+    """Return a copy with per-flow traffic, time, port, and IP context features.
+
+    IP columns must hold text addresses or missing values.
+
+    Raises:
+        TypeError: if an IP column holds a non-text, non-missing value.
+        ValueError: if ``time`` cannot be parsed as datetimes.
+    """
     enriched = frame.copy()
+    enriched[cfg.TIME] = pd.to_datetime(enriched[cfg.TIME])
     total_bytes = enriched[cfg.BYTES_SENT] + enriched[cfg.BYTES_RECEIVED]
 
     # Traffic totals and rates describe volume and speed for this individual flow.
