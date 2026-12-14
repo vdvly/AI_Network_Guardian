@@ -50,6 +50,14 @@ from src.integration import split_data
 from src.selection import load_selected_features
 from src.training import build_model_pipeline, candidate_models
 
+__all__ = [
+    "RobustnessResult",
+    "port_rule_predictions",
+    "run_robustness",
+    "score_predictions",
+    "time_rule_predictions",
+]
+
 # Ports below this value are "well-known"; every benign flow in the capture uses one.
 WELL_KNOWN_PORT_LIMIT = 1024
 PORT_FEATURES = ("src_port_range", "dst_port_range")

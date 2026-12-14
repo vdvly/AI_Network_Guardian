@@ -50,6 +50,18 @@ from src import config as cfg
 from src.enrichment import add_flow_features, model_frame
 from src.selection import load_selected_features
 
+__all__ = [
+    "CANDIDATES",
+    "Candidate",
+    "Classifier",
+    "TrainingResult",
+    "build_model_pipeline",
+    "candidate_models",
+    "choose_threshold",
+    "compare_models",
+    "run_training",
+]
+
 # Cross-validation scores reported for every candidate.
 CV_SCORES = ("average_precision", "precision", "recall", "f1", "roc_auc")
 # Ties on the selection metric are broken by precision, then F1.

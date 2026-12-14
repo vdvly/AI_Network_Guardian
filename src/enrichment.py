@@ -20,6 +20,20 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardSc
 
 from src import config as cfg
 
+__all__ = [
+    "CATEGORICAL_FEATURES",
+    "NUMERIC_FEATURES",
+    "TIME_FEATURES",
+    "EnrichmentResult",
+    "add_flow_features",
+    "build_preprocessor",
+    "choose_log_features",
+    "encoded_column_owners",
+    "model_frame",
+    "run_enrichment",
+    "safe_divide",
+]
+
 # Features computed from each flow, not learned across the full dataset.
 DERIVED_FEATURES = (
     "total_bytes",

@@ -28,6 +28,17 @@ from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from src import config as cfg
 
+__all__ = [
+    "SelectionResult",
+    "constant_features",
+    "duplicate_features",
+    "forest_importance",
+    "label_correlation",
+    "load_selected_features",
+    "one_standard_error_size",
+    "run_selection",
+]
+
 # Correlation above which two features are treated as duplicates.
 DUPLICATE_CORRELATION = 0.98
 _SELECTED_FEATURES_FILE = "selected_features.json"

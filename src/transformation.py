@@ -12,6 +12,8 @@ import pandas as pd
 
 from src import config as cfg
 
+__all__ = ["TransformationResult", "run_transformation", "transform_data"]
+
 
 def _protocol_name(value: object) -> str | None:
     """Return the configured name for a numeric protocol code."""
