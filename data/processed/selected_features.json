@@ -1,0 +1,27 @@
+{
+  "selected": [
+    "duration",
+    "packet_count",
+    "bytes_sent",
+    "bytes_per_packet",
+    "total_bytes",
+    "total_bytes_per_packet",
+    "out_in_byte_ratio",
+    "packets_per_sec",
+    "bytes_sent_per_sec",
+    "bytes_received_per_sec",
+    "total_bytes_per_sec",
+    "bytes_received",
+    "protocol_TCP",
+    "protocol_missing",
+    "dst_port_range_dynamic",
+    "dst_port_range_registered",
+    "dst_port_range_well_known"
+  ],
+  "dropped_constant": [
+    "is_zero_duration",
+    "dst_is_private"
+  ],
+  "dropped_duplicate": {},
+  "method": "variance filter -> correlation filter (|r| >= 0.98) -> label correlation vs mutual information vs random-forest importance -> RFECV with class-weighted random forest, 5-fold average precision, one-standard-error rule, TRAIN only"
+}

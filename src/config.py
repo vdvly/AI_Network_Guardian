@@ -67,8 +67,17 @@ PROTOCOL_CODE_MAP: dict[int, str] | None = {
     2: "ICMP",
 }
 
+# Time-of-day features describe when this capture's attacks happened (all
+# between 20:00 and 02:00), not how attacks behave, so they are excluded from
+# the model by default. The robustness stage measures what they would add.
+INCLUDE_TIME_FEATURES = False
+
 # Model selection and scoring settings.
 CV_FOLDS = 5
-# A flow is flagged as malicious when its predicted risk reaches this value.
-DECISION_THRESHOLD = 0.5
+# Candidates are ranked by average precision (area under the precision-recall
+# curve), which suits the minority malicious class better than accuracy or F1.
+SELECTION_METRIC = "average_precision"
+# The decision threshold is chosen on out-of-fold TRAIN predictions to maximize
+# F-beta; beta < 1 weights precision (fewer false alarms) above recall.
+THRESHOLD_BETA = 0.5
 MODEL_FILE = "guardian_model.joblib"

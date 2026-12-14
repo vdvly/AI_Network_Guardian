@@ -7,8 +7,12 @@ much the model relies on each shortcut:
 
 1. one-line port and time-of-day rule baselines;
 2. the trained model on well-known-port flows only (the hard cases);
-3. the same model type retrained without port and/or time features; and
-4. the same model type retrained on a chronological train/test split.
+3. the same model retrained without port features, and with the time features
+   that the final model leaves out (``cfg.INCLUDE_TIME_FEATURES``); and
+4. the same model retrained on a chronological train/test split.
+
+Retrained models reuse the selected features from the selection stage, so
+every scenario differs from the final model only in the columns it changes.
 """
 
 from __future__ import annotations
@@ -24,29 +28,30 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     f1_score,
     precision_score,
     recall_score,
     roc_auc_score,
 )
-from sklearn.pipeline import Pipeline
 
 from src import config as cfg
 from src.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
+    TIME_FEATURES,
     add_flow_features,
     build_preprocessor,
     choose_log_features,
     model_frame,
 )
 from src.integration import split_data
-from src.training import candidate_models
+from src.selection import SELECTED_FEATURES_FILE
+from src.training import build_model_pipeline, candidate_models
 
 # Ports below this value are "well-known"; every benign flow in the capture uses one.
 WELL_KNOWN_PORT_LIMIT = 1024
 PORT_FEATURES = ("src_port_range", "dst_port_range")
-TIME_FEATURES = ("hour", "day_of_week", "is_weekend")
 # Every malicious flow in the capture falls in this clock window (20:00-01:59).
 ATTACK_HOURS = (20, 21, 22, 23, 0, 1)
 
@@ -102,6 +107,11 @@ def score_predictions(
         "false_alarm_rate": (
             float(predicted[labels == 0].mean()) if has_benign else np.nan
         ),
+        "average_precision": (
+            float(average_precision_score(labels, risk))
+            if risk is not None and has_malicious and has_benign
+            else np.nan
+        ),
         "roc_auc": (
             float(roc_auc_score(labels, risk))
             if risk is not None and has_malicious and has_benign
@@ -110,26 +120,41 @@ def score_predictions(
     }
 
 
+def _selected_features() -> set[str]:
+    """Read the encoded feature names kept by the selection stage."""
+    path = cfg.DATA_PROCESSED / SELECTED_FEATURES_FILE
+    return set(json.loads(path.read_text(encoding="utf-8"))["selected"])
+
+
 def fit_and_score(
     train: pd.DataFrame,
     test: pd.DataFrame,
     model_name: str,
     exclude: Sequence[str] = (),
+    add: Sequence[str] = (),
 ) -> np.ndarray:
-    """Rebuild the full TRAIN-only pipeline without ``exclude`` and return TEST risks."""
-    numeric_features = [c for c in NUMERIC_FEATURES if c not in exclude]
+    """Retrain the final pipeline with features removed or added; return TEST risks.
+
+    Encoded columns are kept when the selection stage kept them, or when they
+    come from a feature listed in ``add``.
+    """
+    numeric_features = [c for c in (*NUMERIC_FEATURES, *add) if c not in exclude]
     categorical = [c for c in CATEGORICAL_FEATURES if c not in exclude]
     train_matrix = model_frame(add_flow_features(train), numeric_features, categorical)
     test_matrix = model_frame(add_flow_features(test), numeric_features, categorical)
+    target = train[cfg.LABEL].astype(int)
 
     log_features = choose_log_features(train_matrix, numeric_features)
-    pipeline = Pipeline(
-        [
-            ("preprocess", build_preprocessor(numeric_features, categorical, log_features)),
-            ("classifier", candidate_models()[model_name]),
-        ]
-    )
-    pipeline.fit(train_matrix, train[cfg.LABEL].astype(int))
+    preprocessor = build_preprocessor(numeric_features, categorical, log_features)
+    names = list(preprocessor.fit(train_matrix).get_feature_names_out())
+    selected = _selected_features()
+    keep = [
+        position
+        for position, name in enumerate(names)
+        if name in selected or any(name == f or name.startswith(f"{f}_") for f in add)
+    ]
+    pipeline = build_model_pipeline(preprocessor, keep, candidate_models()[model_name])
+    pipeline.fit(train_matrix, target)
     risk: np.ndarray = pipeline.predict_proba(test_matrix)[:, 1]
     return risk
 
@@ -163,18 +188,24 @@ def _add_rows(
 
 
 def _plot(table: pd.DataFrame) -> None:
-    """Compare F1 on all flows with F1 on the hard (well-known-port) cases."""
-    scored = table.dropna(subset=["f1"])
-    pivot = scored.pivot(index="scenario", columns="subset", values="f1")
-    pivot = pivot.loc[scored["scenario"].unique()]
-    axis = pivot.plot.barh(figsize=(9, 5), color=["#2b6cb0", "#e53e3e"])
-    axis.invert_yaxis()
-    axis.set_xlim(0, 1.05)
-    axis.set_xlabel("F1 score (malicious = positive class)")
-    axis.set_ylabel("")
-    axis.set_title("Robustness: F1 on all flows vs. well-known-port flows (TEST)")
-    axis.legend(loc="upper center", bbox_to_anchor=(0.5, -0.15), ncol=2, frameon=False)
-    plt.tight_layout()
+    """Precision and recall per scenario, on all flows and on the hard cases."""
+    scored = table.dropna(subset=["recall"])
+    scenarios = list(scored["scenario"].unique())
+    positions = np.arange(len(scenarios))
+    figure, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharey=True)
+    subsets = ("all test flows", "well-known destination ports")
+    for axis, subset in zip(axes, subsets):
+        part = scored[scored["subset"] == subset].set_index("scenario").reindex(scenarios)
+        axis.barh(positions - 0.2, part["precision"].fillna(0), 0.4, label="Precision", color="#2b6cb0")
+        axis.barh(positions + 0.2, part["recall"].fillna(0), 0.4, label="Recall", color="#38a169")
+        axis.set_xlim(0, 1.05)
+        axis.set_title(f"TEST: {subset}")
+        axis.set_xlabel("Score (malicious = positive class)")
+    axes[0].set_yticks(positions, scenarios)
+    axes[0].invert_yaxis()
+    figure.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False)
+    figure.suptitle("Robustness: precision and recall with and without shortcuts")
+    figure.tight_layout(rect=(0, 0.06, 1, 1))
 
 
 def run_robustness() -> RobustnessResult:
@@ -197,14 +228,19 @@ def run_robustness() -> RobustnessResult:
     _add_rows(rows, "port rule only (dst port >= 1024)", test, port_rule_predictions(test), None)
     _add_rows(rows, "time rule only (20:00-01:59)", test, time_rule_predictions(test), None)
 
-    # 3. Same model type, retrained with shortcut features removed.
-    ablations = (
-        ("model without port features", PORT_FEATURES),
-        ("model without time features", TIME_FEATURES),
-        ("model without port or time features", PORT_FEATURES + TIME_FEATURES),
-    )
-    for scenario, excluded in ablations:
-        ablation_risk = fit_and_score(train, test, model_name, excluded)
+    # 3. Same model, retrained with a shortcut removed or added.
+    if cfg.INCLUDE_TIME_FEATURES:
+        ablations: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+            ("model without port features", PORT_FEATURES, ()),
+            ("model without time features", TIME_FEATURES, ()),
+        )
+    else:
+        ablations = (
+            ("model without port features", PORT_FEATURES, ()),
+            ("model with time features added", (), TIME_FEATURES),
+        )
+    for scenario, excluded, added in ablations:
+        ablation_risk = fit_and_score(train, test, model_name, excluded, added)
         _add_rows(rows, scenario, test, (ablation_risk >= threshold).astype(int), ablation_risk)
 
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
@@ -227,6 +263,7 @@ def run_robustness() -> RobustnessResult:
     details: dict[str, Any] = {
         "model": model_name,
         "threshold": threshold,
+        "time_features_in_model": cfg.INCLUDE_TIME_FEATURES,
         "benign_flows_on_well_known_ports": float(
             well_known_port_mask(train.loc[train[cfg.LABEL] == 0]).mean()
         ),

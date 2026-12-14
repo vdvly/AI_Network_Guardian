@@ -92,6 +92,8 @@
   .rb .bar .track { flex: 1; height: 9px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
   .rb .bar .track i { display: block; height: 100%; border-radius: 4px; }
   .rb .bar span { width: 40px; text-align: right; color: var(--muted); }
+  #cvTable td:first-child, #cvTable th { white-space: normal; }
+  .btn.subset.active { border-color: var(--accent); color: #cfe0ff; }
   .fact { background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
   .fact b { display: block; font-size: 18px; color: var(--warn); }
   .fact.ok { border-left-color: var(--ok); } .fact.ok b { color: var(--ok); }
@@ -203,28 +205,36 @@
       <h2>Pipeline</h2>
       <div class="steps">
         <span>Raw capture <em>10,005 flows</em></span>→<span>Clean &amp; validate</span>→<span>Stratified split <em>80 / 20</em></span>→
-        <span>Feature enrichment</span>→<span>Preprocess <em>fit on train only</em></span>→
-        <span class="hl">Train 3 models <em>5-fold CV</em></span>→<span class="hl">Test once <em>held-out</em></span>→<span class="hl">Robustness checks</span>→<span class="hl">Live scoring</span>
+        <span>Feature enrichment</span>→<span>Encode &amp; scale <em>fit on train only</em></span>→
+        <span class="hl">Feature selection <em id="stepSel">RFECV</em></span>→<span class="hl">Compare <em id="stepModels">10</em> models <em>5-fold CV</em></span>→
+        <span class="hl">Precision-first threshold</span>→<span class="hl">Test once <em>held-out</em></span>→<span class="hl">Robustness checks</span>→<span class="hl">Live scoring</span>
       </div>
     </div>
     <div class="row metrics" id="metricCards"></div>
     <div class="row three">
-      <div class="panel"><h2>Confusion matrix (test set)</h2><div class="cm" id="cm"></div></div>
+      <div class="panel"><h2 id="cmTitle">Confusion matrix (test set)</h2><div class="cm" id="cm"></div></div>
+      <div class="panel"><h2>Precision–recall curve (test set)</h2><svg id="pr" viewBox="0 0 260 220" width="100%"></svg></div>
       <div class="panel"><h2>ROC curve (test set)</h2><svg id="roc" viewBox="0 0 260 220" width="100%"></svg></div>
-      <div class="panel"><h2>What the model looks at</h2><div id="features"></div></div>
     </div>
-    <div class="panel">
-      <h2>Model selection — cross-validation on the training set only</h2>
-      <div class="table-wrap"><table id="cvTable"></table></div>
-      <p class="muted" id="selectionNote" style="margin:10px 0 0"></p>
+    <div class="row two">
+      <div class="panel">
+        <h2>Model selection — cross-validation on the training set only</h2>
+        <div class="table-wrap"><table id="cvTable"></table></div>
+        <p class="muted" id="selectionNote" style="margin:10px 0 0"></p>
+      </div>
+      <div class="panel"><h2>What the model looks at</h2><div id="features"></div></div>
     </div>
     <div class="panel" id="robustPanel" style="margin-top:16px" hidden>
       <h2>Robustness — does the model rely on a shortcut?</h2>
       <div class="row two" style="margin-bottom:0">
         <div>
-          <div class="legend muted"><span><i style="background:#4f8cff"></i>all test flows</span><span><i style="background:#f43f5e"></i>flows on well-known ports only (hard cases)</span></div>
+          <div class="controls" style="margin-bottom:10px">
+            <button class="btn ghost subset active" data-subset="all">All test flows</button>
+            <button class="btn ghost subset" data-subset="hard">Well-known ports only (hard cases)</button>
+          </div>
+          <div class="legend muted"><span><i style="background:#4f8cff"></i>precision</span><span><i style="background:#22c55e"></i>recall</span></div>
           <div id="robustBars"></div>
-          <p class="muted" style="font-size:12px;margin:8px 0 0">F1 score on the held-out test set (malicious = positive class). Retrained models use the same algorithm and train-only preprocessing.</p>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Held-out test set, malicious = positive class. Retrained models use the same algorithm, selected features and train-only preprocessing.</p>
         </div>
         <div style="display:grid;gap:10px;align-content:start">
           <div class="fact" id="factPorts"></div>
@@ -358,10 +368,12 @@ $("flowForm").onsubmit = async (e) => {
 // ---------- model report ----------
 function renderModel(m) {
   const t = m.test;
-  const cards = [["Accuracy", t.accuracy, "all verdicts correct"], ["Precision", t.precision, "alerts that were real attacks"],
-    ["Recall", t.recall, "attacks that were caught"], ["F1 score", t.f1, "balance of precision & recall"], ["ROC-AUC", t.roc_auc, "ranking quality"]];
+  const cards = [["Precision", t.precision, "alerts that were real attacks"], ["Recall", t.recall, "attacks that were caught"],
+    ["Average precision", t.average_precision, "area under the precision–recall curve"], ["F1 score", t.f1, "balance of precision & recall"],
+    ["Accuracy", t.accuracy, "all verdicts correct"]];
   $("metricCards").innerHTML = cards.map(([k, v, s]) => `<div class="panel kpi ok"><h2>${k}</h2><div class="v">${pct(v, v > 0.9999 && v < 1 ? 3 : 2)}</div><div class="s">${s}</div></div>`).join("");
   const c = m.confusion_matrix;
+  $("cmTitle").textContent = `Confusion matrix (test set, threshold ${m.threshold.toFixed(2)})`;
   $("cm").innerHTML = `<div></div><div class="h">Predicted benign</div><div class="h">Predicted threat</div>
     <div class="h" style="align-self:center">Actually benign</div><div class="good">${fmt(c.tn)}<small>correct</small></div><div class="badc">${fmt(c.fp)}<small>false alarms</small></div>
     <div class="h" style="align-self:center">Actually malicious</div><div class="badc">${fmt(c.fn)}<small>missed</small></div><div class="good">${fmt(c.tp)}<small>caught</small></div>`;
@@ -374,15 +386,30 @@ function renderModel(m) {
     <text x="12" y="${10 + S / 2}" text-anchor="middle" transform="rotate(-90 12 ${10 + S / 2})">True positive rate</text>
     <text x="${P + S - 4}" y="${Y(0.06)}" text-anchor="end" style="fill:#cfe0ff">AUC ${t.roc_auc.toFixed(5)}</text>
     <text x="${P}" y="${S + 22}" text-anchor="middle">0</text><text x="${P + S}" y="${S + 22}" text-anchor="middle">1</text>`;
+  const prPts = m.pr_curve.recall.map((r, i) => `${X(r).toFixed(1)},${Y(m.pr_curve.precision[i]).toFixed(1)}`).join(" ");
+  const base = 0.2;
+  $("pr").innerHTML = `<rect x="${P}" y="10" width="${S}" height="${S}" fill="none" stroke="#24314f"/>
+    <line x1="${X(0)}" y1="${Y(base)}" x2="${X(1)}" y2="${Y(base)}" stroke="#8b9bb8" stroke-dasharray="4 4"/>
+    <polyline points="${prPts}" fill="none" stroke="#4f8cff" stroke-width="2.5"/>
+    <circle cx="${X(t.recall)}" cy="${Y(t.precision)}" r="4.5" fill="#f43f5e"/>
+    <text x="${X(t.recall) - 8}" y="${Y(t.precision) + 16}" text-anchor="end" style="fill:#f8a5b5">chosen threshold</text>
+    <text x="${P + S}" y="${Y(base) - 5}" text-anchor="end">random classifier</text>
+    <text x="${P + S / 2}" y="210" text-anchor="middle">Recall</text>
+    <text x="12" y="${10 + S / 2}" text-anchor="middle" transform="rotate(-90 12 ${10 + S / 2})">Precision</text>
+    <text x="${P + 6}" y="${Y(0.62)}" style="fill:#cfe0ff">AP ${t.average_precision.toFixed(4)}</text>
+    <text x="${P}" y="${S + 22}" text-anchor="middle">0</text><text x="${P + S}" y="${S + 22}" text-anchor="middle">1</text>`;
   const fx = m.top_features.filter((f) => f.importance > 0).slice(0, 8), fmax = Math.max(...fx.map((f) => f.importance));
   $("features").innerHTML = fx.map((f) => `<div style="margin-bottom:9px"><div style="display:flex;justify-content:space-between;font-size:12.5px">
       <span>${esc(f.feature.replaceAll("_", " "))}</span><span class="muted">${f.importance.toFixed(3)}</span></div>
       <div class="riskbar" style="width:100%;height:7px;margin-top:4px"><i style="width:${(100 * f.importance / fmax).toFixed(1)}%;background:#4f8cff"></i></div></div>`).join("")
-    + '<p class="muted" style="font-size:12px;margin:6px 0 0">Permutation importance: how much F1 drops if the feature is shuffled.</p>';
-  $("cvTable").innerHTML = `<thead><tr><th>Model</th><th>ROC-AUC</th><th>F1</th><th>Precision</th><th>Recall</th><th>F1 std</th></tr></thead><tbody>` +
-    m.cv_comparison.map((r) => `<tr class="${r.model === m.selected_model ? "sel" : ""}"><td>${esc(r.model.replaceAll("_", " "))}${r.model === m.selected_model ? " ★ selected" : ""}</td>
-      <td>${r.roc_auc.toFixed(4)}</td><td>${r.f1.toFixed(4)}</td><td>${r.precision.toFixed(4)}</td><td>${r.recall.toFixed(4)}</td><td>${r.f1_std.toFixed(4)}</td></tr>`).join("") + "</tbody>";
-  $("selectionNote").textContent = `Selection rule: ${m.selection}. Trained on ${fmt(m.train_rows)} flows, evaluated once on ${fmt(m.test_rows)} unseen flows.`;
+    + '<p class="muted" style="font-size:12px;margin:6px 0 0">Permutation importance: how much average precision drops if the feature is shuffled.</p>';
+  $("cvTable").innerHTML = `<thead><tr><th>Model</th><th>Type</th><th>Class weights</th><th>Avg precision</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead><tbody>` +
+    m.cv_comparison.map((r) => `<tr class="${r.model === m.selected_model ? "sel" : ""}"><td>${esc(r.model.replaceAll("_", " "))}${r.model === m.selected_model ? " ★" : ""}</td>
+      <td class="muted" title="${esc(r.family)}">${esc(r.family.replace(/ \(.*\)$/, "").replace(" ensemble", ""))}</td><td>${r.class_weight === "balanced" ? "balanced" : "–"}</td>
+      <td>${r.average_precision.toFixed(4)}</td><td>${r.precision.toFixed(4)}</td><td>${r.recall.toFixed(4)}</td><td>${r.f1.toFixed(4)}</td></tr>`).join("") + "</tbody>";
+  $("selectionNote").textContent = `Selection rule: ${m.selection}. Uses ${m.selected_features.length} selected features. Threshold ${m.threshold.toFixed(2)}: ${m.threshold_selection}. Trained on ${fmt(m.train_rows)} flows, evaluated once on ${fmt(m.test_rows)} unseen flows.`;
+  $("stepSel").textContent = `${m.selected_features.length} features kept`;
+  $("stepModels").textContent = m.cv_comparison.length;
 }
 
 // ---------- robustness ----------
@@ -390,36 +417,45 @@ const ROBUST_NOTES = {
   "trained model (stratified split)": "the model shown above",
   "port rule only (dst port >= 1024)": "one line of code, no ML",
   "time rule only (20:00-01:59)": "one line of code, no ML",
-  "model without port features": "retrained",
-  "model without time features": "retrained",
-  "model without port or time features": "retrained on traffic behaviour only",
+  "model without port features": "retrained, port columns removed",
+  "model without time features": "retrained, clock columns removed",
+  "model with time features added": "retrained + clock columns (shortcut)",
 };
-function renderRobustness(r) {
-  if (!r) return;
-  const byScenario = new Map();
-  for (const row of r.scenarios) {
-    if (!byScenario.has(row.scenario)) byScenario.set(row.scenario, {});
-    byScenario.get(row.scenario)[row.subset === "all test flows" ? "all" : "hard"] = row;
-  }
-  const bar = (row, color) => {
-    const v = row && row.f1 !== null ? row.f1 : null;
-    return `<div class="bar"><div class="track"><i style="width:${v === null ? 0 : (100 * v).toFixed(1)}%;background:${color}"></i></div><span>${v === null ? "–" : v.toFixed(3)}</span></div>`;
-  };
-  let chrono = null, full = null, behaviour = null;
-  $("robustBars").innerHTML = [...byScenario].map(([name, rows]) => {
-    if (rows.all.f1 === null) { chrono = rows.all; return ""; }
-    if (name.startsWith("trained model")) full = rows.all;
-    if (name === "model without port or time features") behaviour = rows.all;
+let robustSubset = "all", robustRows = null;
+function drawRobustBars() {
+  const bar = (v, color) => `<div class="bar"><div class="track"><i style="width:${v === null ? 0 : (100 * v).toFixed(1)}%;background:${color}"></i></div><span>${v === null ? "–" : v.toFixed(3)}</span></div>`;
+  $("robustBars").innerHTML = [...robustRows].filter(([, rows]) => rows.all.recall !== null).map(([name, rows]) => {
+    const row = rows[robustSubset];
     const label = name.replace("(dst port >= 1024)", "(dst port ≥ 1024)").replace("(stratified split)", "");
     return `<div class="rb"><div class="name">${esc(label[0].toUpperCase() + label.slice(1))}<small>${esc(ROBUST_NOTES[name] || "")}</small></div>
-      ${bar(rows.all, "#4f8cff")}${bar(rows.hard, "#f43f5e")}</div>`;
+      ${bar(row.precision, "#4f8cff")}${bar(row.recall, "#22c55e")}</div>`;
   }).join("");
+}
+document.querySelectorAll(".btn.subset").forEach((b) => b.onclick = () => {
+  robustSubset = b.dataset.subset;
+  document.querySelectorAll(".btn.subset").forEach((x) => x.classList.toggle("active", x === b));
+  drawRobustBars();
+});
+function renderRobustness(r) {
+  if (!r) return;
+  robustRows = new Map();
+  for (const row of r.scenarios) {
+    if (!robustRows.has(row.scenario)) robustRows.set(row.scenario, {});
+    robustRows.get(row.scenario)[row.subset === "all test flows" ? "all" : "hard"] = row;
+  }
+  drawRobustBars();
+  const get = (name) => robustRows.get(name)?.all;
+  const full = get("trained model (stratified split)"), noPort = get("model without port features");
+  const timeRule = get("time rule only (20:00-01:59)"), chrono = get("trained model (chronological split)");
+  const withTime = get("model with time features added") || get("model without time features");
   $("factPorts").innerHTML = `<b>${pct(r.benign_flows_on_well_known_ports, 0)}</b> of benign flows use a destination port below 1024, but only ${pct(r.malicious_flows_on_well_known_ports, 0)} of attacks do. A port rule alone catches no attack on those ports.`;
-  const timeRule = byScenario.get("time rule only (20:00-01:59)")?.all;
   $("factTime").innerHTML = `<b>${pct(r.malicious_flows_in_attack_hours, 0)}</b> of attacks happen between 20:00 and 01:59. A clock rule catches them all` +
-    (timeRule ? `, but also flags ${pct(timeRule.false_alarm_rate, 0)} of benign traffic.` : ".");
-  if (full && behaviour) {
-    $("robustVerdict").innerHTML = `<b>No shortcut needed</b>Without any port or time features the model still scores F1 ${behaviour.f1.toFixed(3)} (vs ${full.f1.toFixed(3)}): it detects attacks from traffic behaviour — bytes, packets, duration and rates.`;
+    (timeRule ? `, but also flags ${pct(timeRule.false_alarm_rate, 0)} of benign traffic.` : ".") +
+    (r.time_features_in_model ? "" : " The final model therefore uses <b style='display:inline;font-size:inherit'>no</b> clock features.");
+  if (full && noPort) {
+    $("robustVerdict").innerHTML = `<b>No shortcut needed</b>Precision ${full.precision.toFixed(3)}, recall ${full.recall.toFixed(3)} without clock features; ` +
+      `removing the port columns too gives ${noPort.precision.toFixed(3)} / ${noPort.recall.toFixed(3)}. The model detects attacks from traffic behaviour — bytes, packets, duration and rates.` +
+      (withTime && !r.time_features_in_model ? ` Adding clock features would reach ${withTime.precision.toFixed(3)} / ${withTime.recall.toFixed(3)}, but only by learning when this capture's attacks happened.` : "");
   }
   if (chrono) {
     const p = r.chronological_split;
@@ -432,7 +468,7 @@ function renderRobustness(r) {
 (async () => {
   summary = await fetch("/api/summary").then((r) => r.json());
   const m = summary.metrics;
-  $("modelChip").textContent = `${m.selected_model.replaceAll("_", " ")} · test F1 ${m.test.f1.toFixed(3)}`;
+  $("modelChip").textContent = `${m.selected_model.replaceAll("_", " ")} · test precision ${m.test.precision.toFixed(3)} · recall ${m.test.recall.toFixed(3)}`;
   $("sourceNote").textContent = `${fmt(summary.stream_size)} unseen test flows (${fmt(summary.test_malicious)} malicious), replayed in time order`;
   $("protoSel").innerHTML = summary.protocols.map((p) => `<option>${p}</option>`).join("");
   const benign = ["Normal web browsing", "DNS lookup"];

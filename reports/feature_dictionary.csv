@@ -1,17 +1,24 @@
-feature,formula,missing/zero handling
-total_bytes,derived from one flow,safe zero/missing handling
-total_bytes_per_packet,derived from one flow,safe zero/missing handling
-out_in_byte_ratio,derived from one flow,safe zero/missing handling
-packets_per_sec,derived from one flow,safe zero/missing handling
-bytes_sent_per_sec,derived from one flow,safe zero/missing handling
-bytes_received_per_sec,derived from one flow,safe zero/missing handling
-total_bytes_per_sec,derived from one flow,safe zero/missing handling
-is_zero_duration,derived from one flow,safe zero/missing handling
-src_port_range,derived from one flow,safe zero/missing handling
-dst_port_range,derived from one flow,safe zero/missing handling
-hour,derived from one flow,safe zero/missing handling
-day_of_week,derived from one flow,safe zero/missing handling
-is_weekend,derived from one flow,safe zero/missing handling
-src_is_private,derived from one flow,safe zero/missing handling
-dst_is_private,derived from one flow,safe zero/missing handling
-same_subnet_24,derived from one flow,safe zero/missing handling
+feature,kind,formula,missing/zero handling,encoding,status
+duration,numeric,raw: flow duration in seconds,negative/invalid -> missing,median impute -> log1p -> standard scale,model input
+packet_count,numeric,raw: packets in the flow,negative/invalid -> missing,median impute -> log1p -> standard scale,model input
+bytes_sent,numeric,raw: bytes from source to destination,negative/invalid -> missing,median impute -> log1p -> standard scale,model input
+bytes_received,numeric,raw: bytes from destination to source,negative/invalid -> missing,median impute -> standard scale,model input
+bytes_per_packet,numeric,raw: bytes_sent / packet_count,negative/invalid -> missing,median impute -> log1p -> standard scale,model input
+total_bytes,numeric,bytes_sent + bytes_received,missing if either part is missing,median impute -> log1p -> standard scale,model input
+total_bytes_per_packet,numeric,total_bytes / packet_count,0 when packet_count is 0,median impute -> log1p -> standard scale,model input
+out_in_byte_ratio,numeric,bytes_sent / bytes_received,0 when bytes_received is 0,median impute -> log1p -> standard scale,model input
+packets_per_sec,numeric,packet_count / duration,0 when duration is 0,median impute -> log1p -> standard scale,model input
+bytes_sent_per_sec,numeric,bytes_sent / duration,0 when duration is 0,median impute -> log1p -> standard scale,model input
+bytes_received_per_sec,numeric,bytes_received / duration,0 when duration is 0,median impute -> log1p -> standard scale,model input
+total_bytes_per_sec,numeric,total_bytes / duration,0 when duration is 0,median impute -> log1p -> standard scale,model input
+is_zero_duration,numeric,1 if duration == 0 else 0,missing duration -> 0,median impute -> standard scale,model input
+hour_sin,numeric,"sin(2*pi*hour/24), hour includes minutes",from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
+hour_cos,numeric,"cos(2*pi*hour/24), hour includes minutes",from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
+day_of_week,numeric,"weekday, Monday = 0 ... Sunday = 6",from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
+is_weekend,numeric,1 if day_of_week >= 5 else 0,from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
+src_is_private,numeric,1 if the source IP is private (RFC 1918) else 0,missing IP -> missing,median impute -> standard scale,model input
+dst_is_private,numeric,1 if the destination IP is private else 0,missing IP -> missing,median impute -> standard scale,model input
+same_subnet_24,numeric,1 if source and destination share a /24 network,missing IP -> missing,median impute -> standard scale,model input
+protocol,categorical,protocol code mapped to TCP / UDP / ICMP,unmapped code -> 'missing',impute 'missing' -> one-hot (one column if binary),model input
+src_port_range,categorical,"source port: well_known <1024, registered <49152, dynamic",missing port -> 'missing',impute 'missing' -> one-hot (one column if binary),model input
+dst_port_range,categorical,destination port: same bins as src_port_range,missing port -> 'missing',impute 'missing' -> one-hot (one column if binary),model input

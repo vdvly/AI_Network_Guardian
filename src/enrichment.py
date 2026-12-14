@@ -32,7 +32,8 @@ DERIVED_FEATURES = (
     "is_zero_duration",
     "src_port_range",
     "dst_port_range",
-    "hour",
+    "hour_sin",
+    "hour_cos",
     "day_of_week",
     "is_weekend",
     "src_is_private",
@@ -56,14 +57,23 @@ LOG_FEATURES = (
     "total_bytes_per_sec",
 )
 
-# Model inputs shared by enrichment, training, and live scoring.
-NUMERIC_FEATURES: tuple[str, ...] = (
+# Clock-based features; excluded from the model unless INCLUDE_TIME_FEATURES.
+TIME_FEATURES = ("hour_sin", "hour_cos", "day_of_week", "is_weekend")
+
+# Every numeric candidate, before the time-feature setting is applied.
+ALL_NUMERIC_FEATURES: tuple[str, ...] = (
     *cfg.NUMERIC_COLS,
     *(
         feature
         for feature in DERIVED_FEATURES
         if feature not in ("src_port_range", "dst_port_range")
     ),
+)
+# Model inputs shared by enrichment, training, and live scoring.
+NUMERIC_FEATURES: tuple[str, ...] = tuple(
+    feature
+    for feature in ALL_NUMERIC_FEATURES
+    if cfg.INCLUDE_TIME_FEATURES or feature not in TIME_FEATURES
 )
 CATEGORICAL_FEATURES: tuple[str, ...] = (
     cfg.PROTOCOL,
@@ -167,7 +177,10 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
     enriched["is_zero_duration"] = (enriched[cfg.DURATION] == 0).astype(float)
     enriched["src_port_range"] = _port_range(enriched[cfg.SRC_PORT])
     enriched["dst_port_range"] = _port_range(enriched[cfg.DST_PORT])
-    enriched["hour"] = enriched[cfg.TIME].dt.hour.astype(float)
+    # Cyclical encoding keeps 23:00 and 00:00 neighbours instead of 23 apart.
+    hour = enriched[cfg.TIME].dt.hour + enriched[cfg.TIME].dt.minute / 60
+    enriched["hour_sin"] = np.sin(2 * np.pi * hour / 24)
+    enriched["hour_cos"] = np.cos(2 * np.pi * hour / 24)
     enriched["day_of_week"] = enriched[cfg.TIME].dt.day_of_week.astype(float)
     enriched["is_weekend"] = (enriched["day_of_week"] >= 5).astype(float)
     # IP context flags describe endpoint privacy and shared /24 network membership.
@@ -288,7 +301,12 @@ def build_preprocessor(
             ),
             (
                 "onehot",
-                OneHotEncoder(handle_unknown="ignore", sparse_output=False),
+                # Two-category features keep one column; unseen categories map to zeros.
+                OneHotEncoder(
+                    drop="if_binary",
+                    handle_unknown="ignore",
+                    sparse_output=False,
+                ),
             ),
         ]
     )
@@ -306,16 +324,66 @@ def build_preprocessor(
     )
 
 
-def _save_feature_dictionary() -> None:
-    """Write a compact reference describing the set of derived features."""
-    definitions = [
-        {
-            "feature": feature,
-            "formula": "derived from one flow",
-            "missing/zero handling": "safe zero/missing handling",
-        }
-        for feature in DERIVED_FEATURES
-    ]
+# Human-readable formula and missing-value rule for every model candidate.
+FEATURE_FORMULAS: dict[str, tuple[str, str]] = {
+    cfg.DURATION: ("raw: flow duration in seconds", "negative/invalid -> missing"),
+    cfg.PACKETS: ("raw: packets in the flow", "negative/invalid -> missing"),
+    cfg.BYTES_SENT: ("raw: bytes from source to destination", "negative/invalid -> missing"),
+    cfg.BYTES_RECEIVED: ("raw: bytes from destination to source", "negative/invalid -> missing"),
+    cfg.BYTES_PER_PACKET: ("raw: bytes_sent / packet_count", "negative/invalid -> missing"),
+    "total_bytes": ("bytes_sent + bytes_received", "missing if either part is missing"),
+    "total_bytes_per_packet": ("total_bytes / packet_count", "0 when packet_count is 0"),
+    "out_in_byte_ratio": ("bytes_sent / bytes_received", "0 when bytes_received is 0"),
+    "packets_per_sec": ("packet_count / duration", "0 when duration is 0"),
+    "bytes_sent_per_sec": ("bytes_sent / duration", "0 when duration is 0"),
+    "bytes_received_per_sec": ("bytes_received / duration", "0 when duration is 0"),
+    "total_bytes_per_sec": ("total_bytes / duration", "0 when duration is 0"),
+    "is_zero_duration": ("1 if duration == 0 else 0", "missing duration -> 0"),
+    "hour_sin": ("sin(2*pi*hour/24), hour includes minutes", "from the flow timestamp"),
+    "hour_cos": ("cos(2*pi*hour/24), hour includes minutes", "from the flow timestamp"),
+    "day_of_week": ("weekday, Monday = 0 ... Sunday = 6", "from the flow timestamp"),
+    "is_weekend": ("1 if day_of_week >= 5 else 0", "from the flow timestamp"),
+    "src_is_private": ("1 if the source IP is private (RFC 1918) else 0", "missing IP -> missing"),
+    "dst_is_private": ("1 if the destination IP is private else 0", "missing IP -> missing"),
+    "same_subnet_24": ("1 if source and destination share a /24 network", "missing IP -> missing"),
+    cfg.PROTOCOL: ("protocol code mapped to TCP / UDP / ICMP", "unmapped code -> 'missing'"),
+    "src_port_range": ("source port: well_known <1024, registered <49152, dynamic", "missing port -> 'missing'"),
+    "dst_port_range": ("destination port: same bins as src_port_range", "missing port -> 'missing'"),
+}
+
+
+def _save_feature_dictionary(
+    numeric_features: Sequence[str],
+    categorical_features: Sequence[str],
+    log_features: Sequence[str],
+) -> None:
+    """Write each candidate feature's formula, encoding, and model status."""
+    definitions: list[dict[str, str]] = []
+    for feature in [*ALL_NUMERIC_FEATURES, *CATEGORICAL_FEATURES]:
+        formula, missing_rule = FEATURE_FORMULAS.get(feature, ("", ""))
+        if feature in CATEGORICAL_FEATURES:
+            encoding = "impute 'missing' -> one-hot (one column if binary)"
+        elif feature in log_features:
+            encoding = "median impute -> log1p -> standard scale"
+        else:
+            encoding = "median impute -> standard scale"
+        in_model = feature in numeric_features or feature in categorical_features
+        if in_model:
+            status = "model input"
+        elif feature in TIME_FEATURES:
+            status = "excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)"
+        else:
+            status = "excluded"
+        definitions.append(
+            {
+                "feature": feature,
+                "kind": "categorical" if feature in CATEGORICAL_FEATURES else "numeric",
+                "formula": formula,
+                "missing/zero handling": missing_rule,
+                "encoding": encoding,
+                "status": status,
+            }
+        )
     pd.DataFrame(definitions).to_csv(
         cfg.REPORTS / "feature_dictionary.csv",
         index=False,
@@ -340,7 +408,6 @@ def run_enrichment() -> EnrichmentResult:
     test_enriched = add_flow_features(test)
 
     # Define predictor columns separately from target and raw context.
-    _save_feature_dictionary()
     numeric_features = list(NUMERIC_FEATURES)
     categorical_features = list(CATEGORICAL_FEATURES)
 
@@ -359,6 +426,7 @@ def run_enrichment() -> EnrichmentResult:
     test_matrix = model_frame(test_enriched, numeric_features, categorical_features)
     # Choose log transforms using training statistics only.
     log_features = choose_log_features(train_matrix, numeric_features)
+    _save_feature_dictionary(numeric_features, categorical_features, log_features)
 
     # Fit every learned preprocessing step on training features only.
     preprocessor = build_preprocessor(

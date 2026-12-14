@@ -11,6 +11,7 @@ from src.cleaning import clean_data
 from src.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
+    TIME_FEATURES,
     add_flow_features,
     model_frame,
     safe_divide,
@@ -21,7 +22,14 @@ from src.robustness import (
     score_predictions,
     time_rule_predictions,
 )
-from src.training import compare_models, candidate_models
+from src.selection import (
+    constant_features,
+    duplicate_features,
+    forest_importance,
+    label_correlation,
+    one_standard_error_size,
+)
+from src.training import CANDIDATES, candidate_models, choose_threshold, compare_models
 from src.transformation import transform_data
 
 
@@ -121,6 +129,73 @@ class EnrichmentTests(unittest.TestCase):
         )
         self.assertNotIn(cfg.LABEL, matrix.columns)
 
+    def test_hour_is_encoded_on_a_circle(self) -> None:
+        frame = pd.concat([sample_flows().iloc[[0]]] * 3, ignore_index=True)
+        frame[cfg.TIME] = pd.to_datetime(
+            ["2024-01-01 23:00:00", "2024-01-02 00:00:00", "2024-01-01 12:00:00"]
+        )
+        frame[cfg.SRC_IP] = "192.168.1.1"
+        frame[cfg.DST_IP] = "192.168.1.4"
+
+        enriched = add_flow_features(frame)
+        points = enriched[["hour_sin", "hour_cos"]].to_numpy()
+
+        # 23:00 and 00:00 sit next to each other; noon is on the far side.
+        self.assertLess(np.linalg.norm(points[0] - points[1]), 0.3)
+        self.assertGreater(np.linalg.norm(points[1] - points[2]), 1.9)
+
+    def test_time_features_follow_the_config_switch(self) -> None:
+        for feature in TIME_FEATURES:
+            self.assertEqual(feature in NUMERIC_FEATURES, cfg.INCLUDE_TIME_FEATURES)
+
+
+class SelectionTests(unittest.TestCase):
+    def test_constant_and_duplicate_columns_are_found(self) -> None:
+        frame = pd.DataFrame(
+            {
+                "useful": [1.0, 2.0, 3.0, 4.0],
+                "copy": [2.0, 4.0, 6.0, 8.0],
+                "constant": [5.0, 5.0, 5.0, 5.0],
+            }
+        )
+        information = pd.Series({"useful": 0.5, "copy": 0.4, "constant": 0.0})
+
+        self.assertEqual(constant_features(frame), ["constant"])
+        self.assertEqual(
+            duplicate_features(frame.drop(columns=["constant"]), information),
+            {"copy": "useful"},
+        )
+
+    def test_forest_finds_a_pattern_that_correlation_misses(self) -> None:
+        rng = np.random.default_rng(0)
+        size = 600
+        flow_size = rng.uniform(-1.0, 1.0, size)
+        # Very small and very large flows are attacks: a U-shape with no linear trend.
+        target = pd.Series((np.abs(flow_size) > 0.6).astype(int))
+        frame = pd.DataFrame({"flow_size": flow_size, "noise": rng.normal(size=size)})
+
+        correlation = label_correlation(frame, target)
+        importance = forest_importance(frame, target)
+
+        self.assertLess(correlation["flow_size"], 0.15)
+        self.assertGreater(
+            importance.loc["flow_size", "forest_importance"],
+            importance.loc["noise", "forest_importance"],
+        )
+        self.assertGreater(importance.loc["flow_size", "permutation_importance"], 0.1)
+
+    def test_one_standard_error_rule_prefers_fewer_features(self) -> None:
+        scores = pd.DataFrame(
+            {
+                "features": [3, 4, 5, 6],
+                "mean_average_precision": [0.90, 0.985, 0.99, 0.991],
+                "std_average_precision": [0.02, 0.01, 0.01, 0.02],
+            }
+        )
+
+        # Best is 0.991 with standard error 0.02 / sqrt(4) = 0.01, so 4 features suffice.
+        self.assertEqual(one_standard_error_size(scores, folds=4), 4)
+
 
 class TrainingTests(unittest.TestCase):
     def test_compare_models_ranks_every_candidate_by_f1(self) -> None:
@@ -130,11 +205,21 @@ class TrainingTests(unittest.TestCase):
 
         comparison = compare_models(features, target, candidate_models())
 
+        self.assertEqual(set(comparison["model"]), set(CANDIDATES))
+        self.assertTrue(comparison[cfg.SELECTION_METRIC].is_monotonic_decreasing)
         self.assertEqual(
-            set(comparison["model"]),
-            {"logistic_regression", "random_forest", "gradient_boosting"},
+            set(comparison["class_weight"]),
+            {"none", "balanced"},
         )
-        self.assertTrue(comparison["f1"].is_monotonic_decreasing)
+
+    def test_precision_weighted_threshold_avoids_false_alarms(self) -> None:
+        target = pd.Series([0, 0, 0, 0, 1, 1, 1, 1])
+        # One benign flow scores 0.6; recall-only thinking would set the threshold below it.
+        risk = np.array([0.1, 0.2, 0.3, 0.6, 0.55, 0.7, 0.8, 0.9])
+
+        threshold = choose_threshold(target, risk, beta=0.5)
+
+        self.assertEqual(threshold, 0.7)
 
 
 class RobustnessTests(unittest.TestCase):

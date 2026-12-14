@@ -20,6 +20,7 @@ from src.cleaning import run_cleaning
 from src.enrichment import run_enrichment
 from src.integration import run_integration
 from src.robustness import run_robustness
+from src.selection import run_selection
 from src.training import run_training
 from src.transformation import run_transformation
 
@@ -53,6 +54,7 @@ def main() -> None:
         ("transformation", run_transformation),
         ("integration", run_integration),
         ("enrichment", run_enrichment),
+        ("selection", run_selection),
         ("training", run_training),
         ("robustness", run_robustness),
     ]

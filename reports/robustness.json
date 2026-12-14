@@ -1,6 +1,7 @@
 {
-  "model": "gradient_boosting",
-  "threshold": 0.5,
+  "model": "extra_trees_weighted",
+  "threshold": 0.6466666666666666,
+  "time_features_in_model": false,
   "benign_flows_on_well_known_ports": 1.0,
   "malicious_flows_on_well_known_ports": 0.2593516209476309,
   "malicious_flows_in_attack_hours": 1.0,
@@ -22,24 +23,26 @@
       "subset": "all test flows",
       "flows": 2001,
       "malicious": 401,
-      "accuracy": 0.9985,
-      "precision": 0.99502,
-      "recall": 0.99751,
-      "f1": 0.99626,
-      "false_alarm_rate": 0.00125,
-      "roc_auc": 0.99999
+      "accuracy": 0.9965,
+      "precision": 0.9925,
+      "recall": 0.99002,
+      "f1": 0.99126,
+      "false_alarm_rate": 0.00188,
+      "average_precision": 0.99967,
+      "roc_auc": 0.99992
     },
     {
       "scenario": "trained model (stratified split)",
       "subset": "well-known destination ports",
       "flows": 1715,
       "malicious": 115,
-      "accuracy": 0.99825,
-      "precision": 0.98276,
-      "recall": 0.9913,
-      "f1": 0.98701,
-      "false_alarm_rate": 0.00125,
-      "roc_auc": 0.99997
+      "accuracy": 0.99592,
+      "precision": 0.97368,
+      "recall": 0.96522,
+      "f1": 0.96943,
+      "false_alarm_rate": 0.00188,
+      "average_precision": 0.99579,
+      "roc_auc": 0.99972
     },
     {
       "scenario": "port rule only (dst port >= 1024)",
@@ -51,6 +54,7 @@
       "recall": 0.71322,
       "f1": 0.83261,
       "false_alarm_rate": 0.0,
+      "average_precision": null,
       "roc_auc": null
     },
     {
@@ -63,6 +67,7 @@
       "recall": 0.0,
       "f1": 0.0,
       "false_alarm_rate": 0.0,
+      "average_precision": null,
       "roc_auc": null
     },
     {
@@ -75,6 +80,7 @@
       "recall": 1.0,
       "f1": 0.65416,
       "false_alarm_rate": 0.265,
+      "average_precision": null,
       "roc_auc": null
     },
     {
@@ -87,34 +93,11 @@
       "recall": 1.0,
       "f1": 0.35168,
       "false_alarm_rate": 0.265,
+      "average_precision": null,
       "roc_auc": null
     },
     {
       "scenario": "model without port features",
-      "subset": "all test flows",
-      "flows": 2001,
-      "malicious": 401,
-      "accuracy": 0.9985,
-      "precision": 0.99502,
-      "recall": 0.99751,
-      "f1": 0.99626,
-      "false_alarm_rate": 0.00125,
-      "roc_auc": 0.99995
-    },
-    {
-      "scenario": "model without port features",
-      "subset": "well-known destination ports",
-      "flows": 1715,
-      "malicious": 115,
-      "accuracy": 0.99825,
-      "precision": 0.98276,
-      "recall": 0.9913,
-      "f1": 0.98701,
-      "false_alarm_rate": 0.00125,
-      "roc_auc": 0.99987
-    },
-    {
-      "scenario": "model without time features",
       "subset": "all test flows",
       "flows": 2001,
       "malicious": 401,
@@ -123,10 +106,11 @@
       "recall": 0.99501,
       "f1": 0.99254,
       "false_alarm_rate": 0.0025,
-      "roc_auc": 0.99995
+      "average_precision": 0.99957,
+      "roc_auc": 0.9999
     },
     {
-      "scenario": "model without time features",
+      "scenario": "model without port features",
       "subset": "well-known destination ports",
       "flows": 1715,
       "malicious": 115,
@@ -135,42 +119,46 @@
       "recall": 0.98261,
       "f1": 0.97414,
       "false_alarm_rate": 0.0025,
-      "roc_auc": 0.99984
+      "average_precision": 0.99625,
+      "roc_auc": 0.99976
     },
     {
-      "scenario": "model without port or time features",
+      "scenario": "model with time features added",
       "subset": "all test flows",
       "flows": 2001,
       "malicious": 401,
-      "accuracy": 0.9975,
-      "precision": 0.9901,
-      "recall": 0.99751,
-      "f1": 0.99379,
-      "false_alarm_rate": 0.0025,
-      "roc_auc": 0.99994
+      "accuracy": 0.999,
+      "precision": 0.99504,
+      "recall": 1.0,
+      "f1": 0.99751,
+      "false_alarm_rate": 0.00125,
+      "average_precision": 0.99987,
+      "roc_auc": 0.99997
     },
     {
-      "scenario": "model without port or time features",
+      "scenario": "model with time features added",
       "subset": "well-known destination ports",
       "flows": 1715,
       "malicious": 115,
-      "accuracy": 0.99708,
-      "precision": 0.9661,
-      "recall": 0.9913,
-      "f1": 0.97854,
-      "false_alarm_rate": 0.0025,
-      "roc_auc": 0.9999
+      "accuracy": 0.99883,
+      "precision": 0.98291,
+      "recall": 1.0,
+      "f1": 0.99138,
+      "false_alarm_rate": 0.00125,
+      "average_precision": 0.99829,
+      "roc_auc": 0.99989
     },
     {
       "scenario": "trained model (chronological split)",
       "subset": "all test flows",
       "flows": 2001,
       "malicious": 0,
-      "accuracy": 0.999,
+      "accuracy": 0.9975,
       "precision": 0.0,
       "recall": null,
       "f1": null,
-      "false_alarm_rate": 0.001,
+      "false_alarm_rate": 0.0025,
+      "average_precision": null,
       "roc_auc": null
     },
     {
@@ -178,11 +166,12 @@
       "subset": "well-known destination ports",
       "flows": 2001,
       "malicious": 0,
-      "accuracy": 0.999,
+      "accuracy": 0.9975,
       "precision": 0.0,
       "recall": null,
       "f1": null,
-      "false_alarm_rate": 0.001,
+      "false_alarm_rate": 0.0025,
+      "average_precision": null,
       "roc_auc": null
     }
   ]
