@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from typing import Any
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -12,8 +11,10 @@ from pydantic import ValidationError
 from demo.server import (
     EXPLAIN,
     DemoState,
+    FlowRecord,
     PredictRequest,
     StreamResponse,
+    SummaryResponse,
     app,
     endpoint,
     get_demo_state,
@@ -30,7 +31,24 @@ class FakeModel:
         return np.array([[1.0 - self.risk, self.risk]])
 
 
-def make_state(stream: list[dict[str, Any]] | None = None) -> DemoState:
+def make_flow(index: int) -> FlowRecord:
+    """Build one replayed flow with the fields the dashboard reads."""
+    return FlowRecord(
+        id=index,
+        time="10:00:00",
+        src="?:?",
+        dst="?:?",
+        protocol="TCP",
+        bytes=0,
+        packets=0,
+        duration=0.0,
+        risk=0.0,
+        predicted=0,
+        actual=0,
+    )
+
+
+def make_state(stream: list[FlowRecord] | None = None) -> DemoState:
     """Build a demo state without loading the trained artifacts."""
     flows = stream or []
     return DemoState(
@@ -38,7 +56,14 @@ def make_state(stream: list[dict[str, Any]] | None = None) -> DemoState:
         threshold=0.5,
         normal_range={column: (0.0, 1000.0) for column in EXPLAIN},
         stream=flows,
-        summary={"metrics": {}, "stream_size": len(flows)},
+        summary=SummaryResponse(
+            metrics={},
+            robustness=None,
+            presets={},
+            protocols=[],
+            stream_size=len(flows),
+            test_malicious=0,
+        ),
     )
 
 
@@ -67,9 +92,7 @@ class DemoApiTests(unittest.TestCase):
     client: TestClient
 
     def setUp(self) -> None:
-        self.state = make_state(
-            stream=[{"id": index, "time": "10:00:00"} for index in range(3)]
-        )
+        self.state = make_state(stream=[make_flow(index) for index in range(3)])
         app.dependency_overrides[get_demo_state] = lambda: self.state
         self.client = TestClient(app)
 
@@ -88,7 +111,7 @@ class DemoApiTests(unittest.TestCase):
         response = self.client.get("/api/summary")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), self.state.summary)
+        self.assertEqual(response.json(), self.state.summary.model_dump())
 
     def test_stream_returns_requested_batch_and_next_offset(self) -> None:
         response = self.client.get("/api/stream", params={"offset": 0, "n": 2})

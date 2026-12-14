@@ -54,7 +54,7 @@ EXPLAIN = {
     "out_in_byte_ratio": "Sent / received ratio",
     cfg.DST_PORT: "Destination port",
 }
-PRESETS = {
+PRESETS: dict[str, dict[str, str | int | float]] = {
     "Normal web browsing": {
         "src_ip": "192.168.1.24",
         "dst_ip": "10.0.12.80",
@@ -149,13 +149,40 @@ class ScoreResponse(BaseModel):
     signals: list[Signal]
 
 
+class FlowRecord(BaseModel):
+    """One replayed TEST flow in the dashboard's traffic feed."""
+
+    id: int
+    time: str
+    src: str
+    dst: str
+    protocol: str
+    bytes: int
+    packets: int
+    duration: float
+    risk: float
+    predicted: int
+    actual: int
+
+
 class StreamResponse(BaseModel):
     """A batch of held-out TEST flows and the next replay offset."""
 
     model_config = ConfigDict(populate_by_name=True)
 
-    flows: list[dict[str, Any]]
+    flows: list[FlowRecord]
     next_offset: int = Field(alias="next")
+
+
+class SummaryResponse(BaseModel):
+    """Dashboard metadata: model metrics, robustness results, presets, protocols."""
+
+    metrics: dict[str, Any]
+    robustness: dict[str, Any] | None
+    presets: dict[str, dict[str, str | int | float]]
+    protocols: list[str]
+    stream_size: int
+    test_malicious: int
 
 
 @dataclass
@@ -165,8 +192,8 @@ class DemoState:
     model: Any
     threshold: float
     normal_range: dict[str, tuple[float, float]]
-    stream: list[dict[str, Any]]
-    summary: dict[str, Any]
+    stream: list[FlowRecord]
+    summary: SummaryResponse
 
 
 def num(value: float) -> float | None:
@@ -212,23 +239,23 @@ def load_state() -> DemoState:
         raise RuntimeError("TEST split is empty; rerun the pipeline.")
     test["risk"] = model.predict_proba(model_frame(add_flow_features(test)))[:, 1]
     stream = [
-        {
-            "id": int(record[cfg.ROW_ID]),
-            "time": record[cfg.TIME].strftime("%H:%M:%S"),
-            "src": endpoint(record[cfg.SRC_IP], record[cfg.SRC_PORT]),
-            "dst": endpoint(record[cfg.DST_IP], record[cfg.DST_PORT]),
-            "protocol": (
+        FlowRecord(
+            id=int(record[cfg.ROW_ID]),
+            time=record[cfg.TIME].strftime("%H:%M:%S"),
+            src=endpoint(record[cfg.SRC_IP], record[cfg.SRC_PORT]),
+            dst=endpoint(record[cfg.DST_IP], record[cfg.DST_PORT]),
+            protocol=(
                 OTHER_PROTOCOL
                 if pd.isna(record[cfg.PROTOCOL])
                 else record[cfg.PROTOCOL]
             ),
-            "bytes": int(record[cfg.BYTES_SENT] + record[cfg.BYTES_RECEIVED]),
-            "packets": int(record[cfg.PACKETS]),
-            "duration": round(float(record[cfg.DURATION]), 3),
-            "risk": round(float(record["risk"]), 4),
-            "predicted": int(record["risk"] >= threshold),
-            "actual": int(record[cfg.LABEL]),
-        }
+            bytes=int(record[cfg.BYTES_SENT] + record[cfg.BYTES_RECEIVED]),
+            packets=int(record[cfg.PACKETS]),
+            duration=round(float(record[cfg.DURATION]), 3),
+            risk=round(float(record["risk"]), 4),
+            predicted=int(record["risk"] >= threshold),
+            actual=int(record[cfg.LABEL]),
+        )
         for record in test.to_dict(orient="records")
     ]
     robustness = (
@@ -236,14 +263,14 @@ def load_state() -> DemoState:
         if ROBUSTNESS_PATH.exists()
         else None
     )
-    summary = {
-        "metrics": metrics,
-        "robustness": robustness,
-        "presets": PRESETS,
-        "protocols": PROTOCOLS,
-        "stream_size": len(stream),
-        "test_malicious": int(test[cfg.LABEL].sum()),
-    }
+    summary = SummaryResponse(
+        metrics=metrics,
+        robustness=robustness,
+        presets=PRESETS,
+        protocols=PROTOCOLS,
+        stream_size=len(stream),
+        test_malicious=int(test[cfg.LABEL].sum()),
+    )
     return DemoState(
         model=model,
         threshold=threshold,
@@ -301,7 +328,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Load the model and replay data once, when the server starts."""
     state = load_state()
     app.state.demo = state
-    metrics = state.summary["metrics"]
+    metrics = state.summary.metrics
     print(
         "AI Network Guardian demo  |  "
         f"model: {metrics['selected_model']}  |  "
@@ -371,7 +398,7 @@ async def index() -> FileResponse:
 
 
 @app.get("/api/summary")
-async def get_summary(state: State) -> dict[str, Any]:
+async def get_summary(state: State) -> SummaryResponse:
     """Return model metrics, robustness results, presets, and protocol names."""
     return state.summary
 
