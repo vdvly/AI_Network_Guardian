@@ -45,20 +45,31 @@ class SelectionResult:
 def constant_features(features: pd.DataFrame) -> list[str]:
     """Return columns that hold a single value in TRAIN."""
     selector = VarianceThreshold(threshold=0.0).fit(features)
-    return [str(c) for c, keep in zip(features.columns, selector.get_support()) if not keep]
+    return [
+        str(c) for c, keep in zip(features.columns, selector.get_support()) if not keep
+    ]
 
 
-def duplicate_features(features: pd.DataFrame, information: pd.Series) -> dict[str, str]:
+def duplicate_features(
+    features: pd.DataFrame, information: pd.Series
+) -> dict[str, str]:
     """Map each near-duplicate column to the more informative column it repeats."""
     correlation = features.corr().abs()
     dropped: dict[str, str] = {}
     # Visit features from most to least informative so the stronger one is kept.
-    ordered = [c for c in information.sort_values(ascending=False).index if c in features.columns]
+    ordered = [
+        c
+        for c in information.sort_values(ascending=False).index
+        if c in features.columns
+    ]
     for position, keeper in enumerate(ordered):
         if keeper in dropped:
             continue
-        for other in ordered[position + 1:]:
-            if other not in dropped and correlation.loc[keeper, other] >= DUPLICATE_CORRELATION:
+        for other in ordered[position + 1 :]:
+            if (
+                other not in dropped
+                and correlation.loc[keeper, other] >= DUPLICATE_CORRELATION
+            ):
                 dropped[other] = keeper
     return dropped
 
@@ -68,7 +79,8 @@ def one_standard_error_size(cv_scores: pd.DataFrame, folds: int) -> int:
     best = cv_scores.loc[cv_scores["mean_average_precision"].idxmax()]
     tolerance = float(best["std_average_precision"]) / np.sqrt(folds)
     good_enough = cv_scores[
-        cv_scores["mean_average_precision"] >= float(best["mean_average_precision"]) - tolerance
+        cv_scores["mean_average_precision"]
+        >= float(best["mean_average_precision"]) - tolerance
     ]
     return int(good_enough["features"].min())
 
@@ -143,12 +155,17 @@ def _plot(report: pd.DataFrame, cv_scores: pd.DataFrame, chosen: int) -> None:
     )
     best = cv_scores.loc[cv_scores["mean_average_precision"].idxmax()]
     right.axhline(
-        float(best["mean_average_precision"] - best["std_average_precision"] / np.sqrt(cfg.CV_FOLDS)),
+        float(
+            best["mean_average_precision"]
+            - best["std_average_precision"] / np.sqrt(cfg.CV_FOLDS)
+        ),
         color="#a0aec0",
         linestyle=":",
         label="best score - 1 standard error",
     )
-    right.axvline(chosen, color="#e53e3e", linestyle="--", label=f"selected: {chosen} features")
+    right.axvline(
+        chosen, color="#e53e3e", linestyle="--", label=f"selected: {chosen} features"
+    )
     right.set_title("RFECV: cross-validated average precision")
     right.set_xlabel("Number of features kept")
     right.set_ylabel("Average precision (5-fold CV on TRAIN)")
@@ -158,19 +175,38 @@ def _plot(report: pd.DataFrame, cv_scores: pd.DataFrame, chosen: int) -> None:
 
 def _plot_correlation_vs_forest(report: pd.DataFrame) -> None:
     """Compare label correlation with random-forest importance, both scaled to 0-1."""
-    ranked = report.dropna(subset=["forest_importance"]).sort_values("forest_importance")
+    ranked = report.dropna(subset=["forest_importance"]).sort_values(
+        "forest_importance"
+    )
     scaled = pd.DataFrame(
         {
-            "|correlation| with label": ranked["label_correlation"] / ranked["label_correlation"].max(),
-            "random-forest importance": ranked["forest_importance"] / ranked["forest_importance"].max(),
+            "|correlation| with label": ranked["label_correlation"]
+            / ranked["label_correlation"].max(),
+            "random-forest importance": ranked["forest_importance"]
+            / ranked["forest_importance"].max(),
         }
     )
     positions = np.arange(len(ranked))
     height = 0.4
     figure, axis = plt.subplots(figsize=(11, 7))
-    axis.barh(positions + height / 2, scaled.iloc[:, 0], height, color="#a0aec0", label=scaled.columns[0])
-    axis.barh(positions - height / 2, scaled.iloc[:, 1], height, color="#2b6cb0", label=scaled.columns[1])
-    labels = [f"{name}{'' if keep else '  (dropped)'}" for name, keep in zip(ranked["feature"], ranked["selected"])]
+    axis.barh(
+        positions + height / 2,
+        scaled.iloc[:, 0],
+        height,
+        color="#a0aec0",
+        label=scaled.columns[0],
+    )
+    axis.barh(
+        positions - height / 2,
+        scaled.iloc[:, 1],
+        height,
+        color="#2b6cb0",
+        label=scaled.columns[1],
+    )
+    labels = [
+        f"{name}{'' if keep else '  (dropped)'}"
+        for name, keep in zip(ranked["feature"], ranked["selected"])
+    ]
     axis.set_yticks(positions, labels, fontsize=8)
     axis.set_xlabel("Score scaled to the largest value (TRAIN)")
     axis.set_title("Correlation with the label vs. random-forest importance")
@@ -201,7 +237,9 @@ def run_selection() -> SelectionResult:
     """Select features from the TRAIN matrix and save the decision and report."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
     features = pd.read_csv(cfg.DATA_PROCESSED / "X_train.csv", index_col=cfg.ROW_ID)
-    target = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[cfg.LABEL]
+    target = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[
+        cfg.LABEL
+    ]
     target = target.astype(int)
 
     information = pd.Series(
@@ -210,11 +248,15 @@ def run_selection() -> SelectionResult:
     )
     constants = constant_features(features)
     duplicates = duplicate_features(features.drop(columns=constants), information)
-    candidates = [c for c in features.columns if c not in constants and c not in duplicates]
+    candidates = [
+        c for c in features.columns if c not in constants and c not in duplicates
+    ]
     correlation = label_correlation(features[candidates], target)
     importance = forest_importance(features[candidates], target)
 
-    folds = StratifiedKFold(n_splits=cfg.CV_FOLDS, shuffle=True, random_state=cfg.RANDOM_STATE)
+    folds = StratifiedKFold(
+        n_splits=cfg.CV_FOLDS, shuffle=True, random_state=cfg.RANDOM_STATE
+    )
     elimination = RFECV(
         _ranking_forest(),
         step=1,
@@ -254,18 +296,27 @@ def run_selection() -> SelectionResult:
                 "feature": column,
                 "mutual_information": round(float(information[column]), 5),
                 "label_correlation": _rounded(correlation.get(column)),
-                "forest_importance": _rounded(importance["forest_importance"].get(column)),
-                "permutation_importance": _rounded(importance["permutation_importance"].get(column)),
+                "forest_importance": _rounded(
+                    importance["forest_importance"].get(column)
+                ),
+                "permutation_importance": _rounded(
+                    importance["permutation_importance"].get(column)
+                ),
                 "elimination_rank": rank.get(column),
                 "selected": column in selected,
                 "reason": reason,
             }
         )
     report = pd.DataFrame(rows)
-    for score, rank in (("label_correlation", "correlation_rank"), ("forest_importance", "forest_rank")):
+    for score, rank in (
+        ("label_correlation", "correlation_rank"),
+        ("forest_importance", "forest_rank"),
+    ):
         report[rank] = report[score].rank(ascending=False, method="min").astype("Int64")
     report["elimination_rank"] = report["elimination_rank"].astype("Int64")
-    report = report.sort_values("forest_importance", ascending=False, na_position="last")
+    report = report.sort_values(
+        "forest_importance", ascending=False, na_position="last"
+    )
     report = report[
         [
             "feature",

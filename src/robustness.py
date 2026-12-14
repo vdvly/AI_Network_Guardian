@@ -85,7 +85,7 @@ def score_predictions(
     target: pd.Series,
     predicted: np.ndarray,
     risk: np.ndarray | None = None,
-) -> dict[str, float | int | None]:
+) -> dict[str, float | int]:
     """Summarize predictions, leaving undefined metrics empty (NaN).
 
     Recall, F1, and ROC-AUC need malicious flows; precision needs at least one
@@ -96,12 +96,10 @@ def score_predictions(
     has_benign = bool((labels == 0).sum() > 0)
     flagged = bool(predicted.sum() > 0)
     return {
-        "flows": int(len(labels)),
+        "flows": len(labels),
         "malicious": int(labels.sum()),
         "accuracy": float(accuracy_score(labels, predicted)),
-        "precision": (
-            float(precision_score(labels, predicted)) if flagged else np.nan
-        ),
+        "precision": (float(precision_score(labels, predicted)) if flagged else np.nan),
         "recall": float(recall_score(labels, predicted)) if has_malicious else np.nan,
         "f1": float(f1_score(labels, predicted)) if has_malicious else np.nan,
         "false_alarm_rate": (
@@ -195,15 +193,31 @@ def _plot(table: pd.DataFrame) -> None:
     figure, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharey=True)
     subsets = ("all test flows", "well-known destination ports")
     for axis, subset in zip(axes, subsets):
-        part = scored[scored["subset"] == subset].set_index("scenario").reindex(scenarios)
-        axis.barh(positions - 0.2, part["precision"].fillna(0), 0.4, label="Precision", color="#2b6cb0")
-        axis.barh(positions + 0.2, part["recall"].fillna(0), 0.4, label="Recall", color="#38a169")
+        part = (
+            scored[scored["subset"] == subset].set_index("scenario").reindex(scenarios)
+        )
+        axis.barh(
+            positions - 0.2,
+            part["precision"].fillna(0),
+            0.4,
+            label="Precision",
+            color="#2b6cb0",
+        )
+        axis.barh(
+            positions + 0.2,
+            part["recall"].fillna(0),
+            0.4,
+            label="Recall",
+            color="#38a169",
+        )
         axis.set_xlim(0, 1.05)
         axis.set_title(f"TEST: {subset}")
         axis.set_xlabel("Score (malicious = positive class)")
     axes[0].set_yticks(positions, scenarios)
     axes[0].invert_yaxis()
-    figure.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False)
+    figure.legend(
+        *axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False
+    )
     figure.suptitle("Robustness: precision and recall with and without shortcuts")
     figure.tight_layout(rect=(0, 0.06, 1, 1))
 
@@ -211,7 +225,9 @@ def _plot(table: pd.DataFrame) -> None:
 def run_robustness() -> RobustnessResult:
     """Run every robustness scenario and save the comparison table and details."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    metrics = json.loads((cfg.REPORTS / "model_metrics.json").read_text(encoding="utf-8"))
+    metrics = json.loads(
+        (cfg.REPORTS / "model_metrics.json").read_text(encoding="utf-8")
+    )
     model_name = str(metrics["selected_model"])
     threshold = float(metrics["threshold"])
 
@@ -222,11 +238,25 @@ def run_robustness() -> RobustnessResult:
     # 1. The exported model on the stratified split, as reported by training.
     guardian = joblib.load(cfg.MODELS / cfg.MODEL_FILE)
     risk = guardian.predict_proba(model_frame(add_flow_features(test)))[:, 1]
-    _add_rows(rows, "trained model (stratified split)", test, (risk >= threshold).astype(int), risk)
+    _add_rows(
+        rows,
+        "trained model (stratified split)",
+        test,
+        (risk >= threshold).astype(int),
+        risk,
+    )
 
     # 2. One-line rules that use nothing but the destination port or the clock.
-    _add_rows(rows, "port rule only (dst port >= 1024)", test, port_rule_predictions(test), None)
-    _add_rows(rows, "time rule only (20:00-01:59)", test, time_rule_predictions(test), None)
+    _add_rows(
+        rows,
+        "port rule only (dst port >= 1024)",
+        test,
+        port_rule_predictions(test),
+        None,
+    )
+    _add_rows(
+        rows, "time rule only (20:00-01:59)", test, time_rule_predictions(test), None
+    )
 
     # 3. Same model, retrained with a shortcut removed or added.
     if cfg.INCLUDE_TIME_FEATURES:
@@ -241,11 +271,19 @@ def run_robustness() -> RobustnessResult:
         )
     for scenario, excluded, added in ablations:
         ablation_risk = fit_and_score(train, test, model_name, excluded, added)
-        _add_rows(rows, scenario, test, (ablation_risk >= threshold).astype(int), ablation_risk)
+        _add_rows(
+            rows,
+            scenario,
+            test,
+            (ablation_risk >= threshold).astype(int),
+            ablation_risk,
+        )
 
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
     # The later period contains no attacks, so only false alarms can be measured.
-    flows = pd.read_csv(cfg.DATA_PROCESSED / "flows_transformed.csv", parse_dates=[cfg.TIME])
+    flows = pd.read_csv(
+        cfg.DATA_PROCESSED / "flows_transformed.csv", parse_dates=[cfg.TIME]
+    )
     time_train, time_test = split_data(flows, strategy="time")
     time_risk = fit_and_score(time_train, time_test, model_name)
     _add_rows(
@@ -274,8 +312,14 @@ def run_robustness() -> RobustnessResult:
             time_rule_predictions(train.loc[train[cfg.LABEL] == 1]).mean()
         ),
         "chronological_split": {
-            "train_period": [str(time_train[cfg.TIME].min()), str(time_train[cfg.TIME].max())],
-            "test_period": [str(time_test[cfg.TIME].min()), str(time_test[cfg.TIME].max())],
+            "train_period": [
+                str(time_train[cfg.TIME].min()),
+                str(time_train[cfg.TIME].max()),
+            ],
+            "test_period": [
+                str(time_test[cfg.TIME].min()),
+                str(time_test[cfg.TIME].max()),
+            ],
             "train_malicious_share": float(time_train[cfg.LABEL].mean()),
             "test_malicious_share": float(time_test[cfg.LABEL].mean()),
         },

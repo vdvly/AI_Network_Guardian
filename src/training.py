@@ -14,7 +14,7 @@ import json
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import joblib
 import matplotlib.pyplot as plt
@@ -149,7 +149,12 @@ def compare_models(
     rows: list[dict[str, object]] = []
     for name, model in candidates.items():
         started = time.perf_counter()
-        scores = cross_validate(model, features, target, cv=_folds(), scoring=list(CV_SCORES))
+        scores = cast(
+            "dict[str, Any]",
+            cross_validate(
+                model, features, target, cv=_folds(), scoring=list(CV_SCORES)
+            ),
+        )
         info = CANDIDATES.get(name, Candidate("other", "none"))
         row: dict[str, object] = {
             "model": name,
@@ -199,8 +204,12 @@ def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     """Read the preprocessed matrices and labels written by enrichment."""
     x_train = pd.read_csv(cfg.DATA_PROCESSED / "X_train.csv", index_col=cfg.ROW_ID)
     x_test = pd.read_csv(cfg.DATA_PROCESSED / "X_test.csv", index_col=cfg.ROW_ID)
-    y_train = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[cfg.LABEL]
-    y_test = pd.read_csv(cfg.DATA_PROCESSED / "y_test.csv", index_col=cfg.ROW_ID)[cfg.LABEL]
+    y_train = pd.read_csv(cfg.DATA_PROCESSED / "y_train.csv", index_col=cfg.ROW_ID)[
+        cfg.LABEL
+    ]
+    y_test = pd.read_csv(cfg.DATA_PROCESSED / "y_test.csv", index_col=cfg.ROW_ID)[
+        cfg.LABEL
+    ]
     if not (x_train.index.equals(y_train.index) and x_test.index.equals(y_test.index)):
         raise ValueError("Feature matrices and labels are not aligned by row_id")
     return x_train, x_test, y_train.astype(int), y_test.astype(int)
@@ -261,10 +270,14 @@ def _plot_evaluation(
         zorder=3,
         label="chosen threshold",
     )
-    axes[1].axhline(y_test.mean(), color="#a0aec0", linestyle="--", label="random classifier")
+    axes[1].axhline(
+        y_test.mean(), color="#a0aec0", linestyle="--", label="random classifier"
+    )
     axes[1].set_xlabel("Recall")
     axes[1].set_ylabel("Precision")
-    axes[1].set_title(f"Precision-recall (TEST), AP = {average_precision_score(y_test, risk):.4f}")
+    axes[1].set_title(
+        f"Precision-recall (TEST), AP = {average_precision_score(y_test, risk):.4f}"
+    )
     axes[1].legend(loc="lower left")
 
     false_positive_rate, true_positive_rate, _ = roc_curve(y_test, risk)
@@ -281,12 +294,21 @@ def _plot_threshold(y_test: pd.Series, risk: np.ndarray, threshold: float) -> No
     """Precision and recall on TEST as the decision threshold moves."""
     precision, recall, thresholds = precision_recall_curve(y_test, risk)
     figure, axis = plt.subplots(figsize=(8, 4.5))
-    axis.plot(thresholds, precision[:-1], label="Precision", color="#2b6cb0", linewidth=2)
+    axis.plot(
+        thresholds, precision[:-1], label="Precision", color="#2b6cb0", linewidth=2
+    )
     axis.plot(thresholds, recall[:-1], label="Recall", color="#38a169", linewidth=2)
-    axis.axvline(threshold, color="#e53e3e", linestyle="--", label=f"chosen threshold {threshold:.2f}")
+    axis.axvline(
+        threshold,
+        color="#e53e3e",
+        linestyle="--",
+        label=f"chosen threshold {threshold:.2f}",
+    )
     axis.set_xlabel("Decision threshold on predicted risk")
     axis.set_ylabel("Score (TEST)")
-    axis.set_title(f"Precision and recall vs. threshold (chosen on TRAIN, F{cfg.THRESHOLD_BETA})")
+    axis.set_title(
+        f"Precision and recall vs. threshold (chosen on TRAIN, F{cfg.THRESHOLD_BETA})"
+    )
     axis.legend(loc="lower left")
     figure.tight_layout()
 
@@ -295,17 +317,23 @@ def _plot_importance(importance: pd.Series) -> None:
     """Draw the strongest permutation importances as a horizontal bar chart."""
     figure, axis = plt.subplots(figsize=(8, 5))
     importance.head(12)[::-1].plot.barh(ax=axis, color="#2b6cb0")
-    axis.set_title("Top features - permutation importance (drop in TEST average precision)")
+    axis.set_title(
+        "Top features - permutation importance (drop in TEST average precision)"
+    )
     figure.tight_layout()
 
 
 def _thin(*curves: np.ndarray, points: int = 80) -> list[list[float]]:
     """Keep evenly spaced points so curves stay small in the metrics file."""
-    keep = np.unique(np.linspace(0, len(curves[0]) - 1, min(len(curves[0]), points)).astype(int))
+    keep = np.unique(
+        np.linspace(0, len(curves[0]) - 1, min(len(curves[0]), points)).astype(int)
+    )
     return [curve[keep].round(5).tolist() for curve in curves]
 
 
-def _test_scores(y_test: pd.Series, predicted: np.ndarray, risk: np.ndarray) -> dict[str, float]:
+def _test_scores(
+    y_test: pd.Series, predicted: np.ndarray, risk: np.ndarray
+) -> dict[str, float]:
     return {
         "accuracy": float(accuracy_score(y_test, predicted)),
         "precision": float(precision_score(y_test, predicted)),
@@ -341,7 +369,11 @@ def run_training() -> TrainingResult:
 
     # The threshold comes from out-of-fold TRAIN predictions, never from TEST.
     out_of_fold = cross_val_predict(
-        candidate_models()[best_name], train_values, y_train, cv=_folds(), method="predict_proba"
+        candidate_models()[best_name],
+        train_values,
+        y_train,
+        cv=_folds(),
+        method="predict_proba",
     )[:, 1]
     threshold = choose_threshold(y_train, out_of_fold, cfg.THRESHOLD_BETA)
 
@@ -353,7 +385,7 @@ def run_training() -> TrainingResult:
     _plot_evaluation(best_name, matrix, y_test, risk, threshold)
     _plot_threshold(y_test, risk, threshold)
 
-    importances = permutation_importance(
+    importances: Any = permutation_importance(
         classifier,
         test_values,
         y_test,
@@ -362,9 +394,9 @@ def run_training() -> TrainingResult:
         random_state=cfg.RANDOM_STATE,
         n_jobs=-1,
     )
-    importance = pd.Series(
-        importances["importances_mean"], index=selected
-    ).sort_values(ascending=False)
+    importance = pd.Series(importances["importances_mean"], index=selected).sort_values(
+        ascending=False
+    )
     _plot_importance(importance)
 
     # Chain preprocessing, column selection, and classifier; check raw flows reproduce scores.
@@ -398,8 +430,8 @@ def run_training() -> TrainingResult:
             f"in {cfg.CV_FOLDS}-fold stratified CV on TRAIN"
         ),
         "selected_features": selected,
-        "train_rows": int(len(y_train)),
-        "test_rows": int(len(y_test)),
+        "train_rows": len(y_train),
+        "test_rows": len(y_test),
         "test": _test_scores(y_test, predicted, risk),
         "test_at_threshold_0.5": _test_scores(y_test, default_predicted, risk),
         "confusion_matrix": {

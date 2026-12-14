@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import matplotlib
 
@@ -23,7 +23,6 @@ from src.robustness import run_robustness
 from src.selection import run_selection
 from src.training import run_training
 from src.transformation import run_transformation
-
 
 BUILD = ROOT / "build"
 
@@ -71,9 +70,7 @@ def main() -> None:
         "stages": completed_stages,
         "graphs": sorted(path.name for path in BUILD.glob("graph_*.png")),
         "plot_directory": str(cfg.PLOTS.relative_to(cfg.ROOT)),
-        "processed_outputs": sorted(
-            path.name for path in cfg.DATA_PROCESSED.iterdir()
-        ),
+        "processed_outputs": sorted(path.name for path in cfg.DATA_PROCESSED.iterdir()),
         "model_outputs": sorted(path.name for path in cfg.MODELS.iterdir()),
     }
     (BUILD / "pipeline_success.json").write_text(

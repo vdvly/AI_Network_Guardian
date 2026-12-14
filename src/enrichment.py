@@ -100,9 +100,13 @@ def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
     """Divide numeric series, using zero for zero denominators and NaN if missing."""
     numerator = pd.to_numeric(numerator, errors="coerce")
     denominator = pd.to_numeric(denominator, errors="coerce")
-    return (numerator / denominator).where(denominator > 0, 0).where(
-        numerator.notna() & denominator.notna(),
-        np.nan,
+    return (
+        (numerator / denominator)
+        .where(denominator > 0, 0)
+        .where(
+            numerator.notna() & denominator.notna(),
+            np.nan,
+        )
     )
 
 
@@ -129,7 +133,9 @@ def _ip_string(value: object) -> str | None:
         return value
     if isinstance(value, Real) and isnan(value):
         return None
-    raise TypeError(f"IP address must be text or missing, received {type(value).__name__}")
+    raise TypeError(
+        f"IP address must be text or missing, received {type(value).__name__}"
+    )
 
 
 def _private_address(value: object) -> float:
@@ -155,9 +161,7 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
 
     # Traffic totals and rates describe volume and speed for this individual flow.
     enriched["total_bytes"] = total_bytes
-    enriched["total_bytes_per_packet"] = safe_divide(
-        total_bytes, enriched[cfg.PACKETS]
-    )
+    enriched["total_bytes_per_packet"] = safe_divide(total_bytes, enriched[cfg.PACKETS])
     enriched["out_in_byte_ratio"] = safe_divide(
         enriched[cfg.BYTES_SENT], enriched[cfg.BYTES_RECEIVED]
     )
@@ -170,9 +174,7 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
     enriched["bytes_received_per_sec"] = safe_divide(
         enriched[cfg.BYTES_RECEIVED], enriched[cfg.DURATION]
     )
-    enriched["total_bytes_per_sec"] = safe_divide(
-        total_bytes, enriched[cfg.DURATION]
-    )
+    enriched["total_bytes_per_sec"] = safe_divide(total_bytes, enriched[cfg.DURATION])
     # Keep zero-duration flows identifiable rather than relying only on rates.
     enriched["is_zero_duration"] = (enriched[cfg.DURATION] == 0).astype(float)
     enriched["src_port_range"] = _port_range(enriched[cfg.SRC_PORT])
@@ -328,11 +330,23 @@ def build_preprocessor(
 FEATURE_FORMULAS: dict[str, tuple[str, str]] = {
     cfg.DURATION: ("raw: flow duration in seconds", "negative/invalid -> missing"),
     cfg.PACKETS: ("raw: packets in the flow", "negative/invalid -> missing"),
-    cfg.BYTES_SENT: ("raw: bytes from source to destination", "negative/invalid -> missing"),
-    cfg.BYTES_RECEIVED: ("raw: bytes from destination to source", "negative/invalid -> missing"),
-    cfg.BYTES_PER_PACKET: ("raw: bytes_sent / packet_count", "negative/invalid -> missing"),
+    cfg.BYTES_SENT: (
+        "raw: bytes from source to destination",
+        "negative/invalid -> missing",
+    ),
+    cfg.BYTES_RECEIVED: (
+        "raw: bytes from destination to source",
+        "negative/invalid -> missing",
+    ),
+    cfg.BYTES_PER_PACKET: (
+        "raw: bytes_sent / packet_count",
+        "negative/invalid -> missing",
+    ),
     "total_bytes": ("bytes_sent + bytes_received", "missing if either part is missing"),
-    "total_bytes_per_packet": ("total_bytes / packet_count", "0 when packet_count is 0"),
+    "total_bytes_per_packet": (
+        "total_bytes / packet_count",
+        "0 when packet_count is 0",
+    ),
     "out_in_byte_ratio": ("bytes_sent / bytes_received", "0 when bytes_received is 0"),
     "packets_per_sec": ("packet_count / duration", "0 when duration is 0"),
     "bytes_sent_per_sec": ("bytes_sent / duration", "0 when duration is 0"),
@@ -343,12 +357,30 @@ FEATURE_FORMULAS: dict[str, tuple[str, str]] = {
     "hour_cos": ("cos(2*pi*hour/24), hour includes minutes", "from the flow timestamp"),
     "day_of_week": ("weekday, Monday = 0 ... Sunday = 6", "from the flow timestamp"),
     "is_weekend": ("1 if day_of_week >= 5 else 0", "from the flow timestamp"),
-    "src_is_private": ("1 if the source IP is private (RFC 1918) else 0", "missing IP -> missing"),
-    "dst_is_private": ("1 if the destination IP is private else 0", "missing IP -> missing"),
-    "same_subnet_24": ("1 if source and destination share a /24 network", "missing IP -> missing"),
-    cfg.PROTOCOL: ("protocol code mapped to TCP / UDP / ICMP", "unmapped code -> 'missing'"),
-    "src_port_range": ("source port: well_known <1024, registered <49152, dynamic", "missing port -> 'missing'"),
-    "dst_port_range": ("destination port: same bins as src_port_range", "missing port -> 'missing'"),
+    "src_is_private": (
+        "1 if the source IP is private (RFC 1918) else 0",
+        "missing IP -> missing",
+    ),
+    "dst_is_private": (
+        "1 if the destination IP is private else 0",
+        "missing IP -> missing",
+    ),
+    "same_subnet_24": (
+        "1 if source and destination share a /24 network",
+        "missing IP -> missing",
+    ),
+    cfg.PROTOCOL: (
+        "protocol code mapped to TCP / UDP / ICMP",
+        "unmapped code -> 'missing'",
+    ),
+    "src_port_range": (
+        "source port: well_known <1024, registered <49152, dynamic",
+        "missing port -> 'missing'",
+    ),
+    "dst_port_range": (
+        "destination port: same bins as src_port_range",
+        "missing port -> 'missing'",
+    ),
 }
 
 
@@ -420,9 +452,7 @@ def run_enrichment() -> EnrichmentResult:
     print("Single-feature power above 0.95:")
     print(leakage.loc[leakage["single_feature_power"] > 0.95, "feature"].tolist())
 
-    train_matrix = model_frame(
-        train_enriched, numeric_features, categorical_features
-    )
+    train_matrix = model_frame(train_enriched, numeric_features, categorical_features)
     test_matrix = model_frame(test_enriched, numeric_features, categorical_features)
     # Choose log transforms using training statistics only.
     log_features = choose_log_features(train_matrix, numeric_features)
@@ -437,7 +467,9 @@ def run_enrichment() -> EnrichmentResult:
     preprocessor.fit(train_matrix)
     transformed_train = preprocessor.transform(train_matrix)
     transformed_test = preprocessor.transform(test_matrix)
-    if not isinstance(transformed_train, np.ndarray) or not isinstance(transformed_test, np.ndarray):
+    if not isinstance(transformed_train, np.ndarray) or not isinstance(
+        transformed_test, np.ndarray
+    ):
         raise TypeError("Preprocessor returned an unsupported matrix type")
     feature_names: list[str] = list(preprocessor.get_feature_names_out())
 

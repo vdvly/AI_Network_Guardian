@@ -114,12 +114,8 @@ def _outlier_summary(frame: pd.DataFrame) -> pd.DataFrame:
                 "column": column,
                 "outliers": int(outlier_mask.sum()),
                 "share": float(outlier_mask.mean()),
-                "share_in_normal": float(
-                    outlier_mask[frame[cfg.LABEL] == 0].mean()
-                ),
-                "share_in_anomalous": float(
-                    outlier_mask[frame[cfg.LABEL] == 1].mean()
-                ),
+                "share_in_normal": float(outlier_mask[frame[cfg.LABEL] == 0].mean()),
+                "share_in_anomalous": float(outlier_mask[frame[cfg.LABEL] == 1].mean()),
             }
         )
 
@@ -139,7 +135,7 @@ def clean_data(raw_frame: pd.DataFrame) -> CleaningResult:
     frame.insert(0, cfg.ROW_ID, np.arange(len(frame)))
     log: dict[str, object] = {
         "raw_file": cfg.RAW_FILE,
-        "raw_rows": int(len(raw_frame)),
+        "raw_rows": len(raw_frame),
         "raw_columns": int(raw_frame.shape[1]),
         "infinite_values_set_to_nan": 0,
         "rows_dropped_missing_label": 0,
@@ -187,7 +183,7 @@ def clean_data(raw_frame: pd.DataFrame) -> CleaningResult:
     log.update(
         {
             "class_counts": class_counts,
-            "clean_rows": int(len(frame)),
+            "clean_rows": len(frame),
             "clean_columns": int(frame.shape[1]),
             "rows_removed_total": int(len(raw_frame) - len(frame)),
         }

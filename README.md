@@ -24,6 +24,9 @@ prepares labelled network-flow data with a strong focus on **data quality,
 feature construction, and leakage prevention**, trains and evaluates a
 classifier, and serves it in a local **live-monitoring demo**.
 
+For a presentation-ready overview of the workflow, algorithms, and results, see
+[`docs/PRESENTATION.md`](docs/PRESENTATION.md).
+
 Starting with `data/raw/network_traffic.csv`, the pipeline:
 
 1. validates and cleans the input schema;
@@ -258,8 +261,11 @@ source .venv/bin/activate
 ### 2. Install dependencies
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
+
+This installs the runtime dependencies and the project itself in editable
+mode, so notebooks and scripts can import `src` from any directory.
 
 ### 3. Provide the raw capture
 
@@ -288,19 +294,24 @@ completed stages, generated graphs, processed outputs, and model outputs.
 
 To explore a stage interactively, open the notebooks in Jupyter and run the
 cells from top to bottom. The runner is the recommended path when you need a
-repeatable, headless execution.
+repeatable, headless execution. Notebooks are committed without stored outputs;
+run the cells locally to generate them.
 
-Run the focused unit tests with:
+Run the test suite with:
 
 ```bash
-python -m unittest tests.test_pipeline
+python -m unittest discover -s tests
 ```
 
-For strict type checking, install the development dependencies and run Pyright:
+For type checking and linting, install the development dependencies and run
+Pyright and Ruff:
 
 ```bash
+python -m pip install -e .
 python -m pip install -r requirements-dev.txt
 pyright
+ruff check .
+ruff format --check .
 ```
 
 Pyright is configured to check against Python 3.14, matching the development
@@ -312,9 +323,11 @@ interpreter; the pipeline's runtime minimum remains Python 3.10.
 python demo/server.py
 ```
 
-This opens `http://127.0.0.1:8000/` in your browser (use `--port` to change the
-port, `--no-browser` to skip opening it). It needs no extra packages and no
-internet connection. The dashboard has three tabs:
+This opens `http://127.0.0.1:8000/` in your browser (use `--host` to bind a
+different address, `--port` to change the port, `--no-browser` to skip opening
+it). The server runs on FastAPI and uvicorn from `requirements.txt` and needs no
+internet connection. Interactive API docs are available at
+`http://127.0.0.1:8000/docs`. The dashboard has three tabs:
 
 - **Live monitor:** replays the 2,001 held-out TEST flows in time order through
   the model, showing a traffic feed, threat alerts, live accuracy against the
@@ -336,7 +349,7 @@ internet connection. The dashboard has three tabs:
 │   ├── raw/                 # Source network-traffic capture
 │   └── processed/           # Cleaned, split, and model-ready tables
 ├── demo/
-│   ├── server.py            # Live demo server (standard library only)
+│   ├── server.py            # FastAPI live demo server
 │   └── index.html           # Dashboard page
 ├── models/                  # Train-fitted preprocessor and classifier
 ├── notebooks/               # Ordered pipeline stages (01-07)
@@ -354,7 +367,9 @@ internet connection. The dashboard has three tabs:
 │   ├── training.py          # Ten candidates, threshold choice, evaluation, export
 │   └── transformation.py    # Canonical datetime, protocol, port, and IP values
 ├── tests/
+│   ├── test_demo_server.py  # Demo API contract tests
 │   └── test_pipeline.py     # Cleaning, encoding, selection, training, robustness tests
+├── pyproject.toml           # Package metadata and editable install
 ├── requirements.txt
 └── README.md
 ```
