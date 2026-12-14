@@ -7,6 +7,7 @@ Serves the dashboard and JSON API with FastAPI and uvicorn.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import sys
 import threading
@@ -436,13 +437,33 @@ def predict(payload: PredictRequest, state: State) -> ScoreResponse:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
 
+def is_loopback(host: str) -> bool:
+    """Return True when ``host`` names this machine only."""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def main() -> None:
     """Parse demo options and serve the dashboard with uvicorn."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Serve the unauthenticated API on a non-loopback address.",
+    )
     args = parser.parse_args()
+    if not is_loopback(args.host) and not args.allow_remote:
+        parser.error(
+            f"--host {args.host} would expose the unauthenticated demo API "
+            "beyond this machine; pass --allow-remote to do it anyway"
+        )
 
     url = f"http://{args.host}:{args.port}/"
     print(f"Open {url}  (Ctrl+C to stop)", flush=True)

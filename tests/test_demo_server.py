@@ -18,6 +18,7 @@ from demo.server import (
     app,
     endpoint,
     get_demo_state,
+    is_loopback,
 )
 
 
@@ -180,6 +181,14 @@ class DemoApiTests(unittest.TestCase):
     def test_endpoint_formats_missing_values(self) -> None:
         self.assertEqual(endpoint(None, None), "?:?")
         self.assertEqual(endpoint("10.0.0.1", 443), "10.0.0.1:443")
+
+    def test_is_loopback_accepts_only_local_hosts(self) -> None:
+        self.assertTrue(is_loopback("127.0.0.1"))
+        self.assertTrue(is_loopback("localhost"))
+        self.assertTrue(is_loopback("::1"))
+        self.assertFalse(is_loopback("0.0.0.0"))
+        self.assertFalse(is_loopback("10.0.0.5"))
+        self.assertFalse(is_loopback("example.com"))
 
 
 if __name__ == "__main__":

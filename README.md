@@ -323,10 +323,11 @@ interpreter; the pipeline's runtime minimum remains Python 3.10.
 python demo/server.py
 ```
 
-This opens `http://127.0.0.1:8000/` in your browser (use `--host` to bind a
-different address, `--port` to change the port, `--no-browser` to skip opening
-it). The server runs on FastAPI and uvicorn from `requirements.txt` and needs no
-internet connection. Interactive API docs are available at
+This opens `http://127.0.0.1:8000/` in your browser (use `--port` to change the
+port, `--no-browser` to skip opening it). The API is unauthenticated, so binding
+it beyond loopback with `--host` is refused unless you also pass
+`--allow-remote`. The server runs on FastAPI and uvicorn from
+`requirements.txt` and needs no internet connection. Interactive API docs are available at
 `http://127.0.0.1:8000/docs`. The dashboard has three tabs:
 
 - **Live monitor:** replays the 2,001 held-out TEST flows in time order through
