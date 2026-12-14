@@ -9,7 +9,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from matplotlib.axes import Axes
 
 from src import config as cfg
 
@@ -210,7 +209,6 @@ def run_cleaning() -> CleaningResult:
     sns.set_theme(style="whitegrid")
     _, axis = plt.subplots()
     # The class-count chart makes label imbalance visible after cleaning.
-    axis: Axes
     sns.countplot(x=cfg.LABEL, data=result.frame, ax=axis)
     plt.title("Class distribution after cleaning")
 
