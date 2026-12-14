@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 import numpy as np
@@ -12,7 +13,21 @@ from sklearn.model_selection import StratifiedShuffleSplit
 from src import config as cfg
 
 
-def _feature_plan(frame: pd.DataFrame) -> tuple[dict[str, object], pd.DataFrame]:
+@dataclass(frozen=True)
+class FeaturePlan:
+    """Assign transformed columns to model roles: features, context, exclusions."""
+
+    numeric_features: list[str]
+    categorical_features: list[str]
+    identifiers: list[str]
+    port_cols: list[str]
+    datetime: str
+    features: list[str]
+    context: list[str]
+    excluded: dict[str, str]
+
+
+def _feature_plan(frame: pd.DataFrame) -> tuple[FeaturePlan, pd.DataFrame]:
     """Describe candidate model features, context columns, and exclusions."""
     numeric_features = list(cfg.NUMERIC_COLS)
     categorical_features = [cfg.PROTOCOL]
@@ -44,16 +59,16 @@ def _feature_plan(frame: pd.DataFrame) -> tuple[dict[str, object], pd.DataFrame]
     )
     column_summary["reason"] = column_summary["column"].map(excluded).fillna("")
 
-    plan: dict[str, object] = {
-        "numeric_features": numeric_features,
-        "categorical_features": categorical_features,
-        "identifiers": identifiers,
-        "port_cols": port_columns,
-        "datetime": cfg.TIME,
-        "features": feature_candidates,
-        "context": context,
-        "excluded": excluded,
-    }
+    plan = FeaturePlan(
+        numeric_features=numeric_features,
+        categorical_features=categorical_features,
+        identifiers=identifiers,
+        port_cols=port_columns,
+        datetime=cfg.TIME,
+        features=feature_candidates,
+        context=context,
+        excluded=excluded,
+    )
     return plan, column_summary
 
 
@@ -87,12 +102,8 @@ def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
 
     frame: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / "flows_transformed.csv")
     frame[cfg.TIME] = pd.to_datetime(frame[cfg.TIME])
-    plan_base, column_summary = _feature_plan(frame)
+    plan, column_summary = _feature_plan(frame)
     column_summary.to_csv(cfg.REPORTS / "excluded_columns.csv", index=False)
-    numeric_features = list(cfg.NUMERIC_COLS)
-    categorical_features = [cfg.PROTOCOL]
-    identifiers = [cfg.SRC_IP, cfg.DST_IP]
-    port_columns = [cfg.SRC_PORT, cfg.DST_PORT]
 
     train, test = split_data(frame)
     # Compare class proportions to make the split's balance inspectable.
@@ -103,8 +114,8 @@ def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
         }
     ).round(4)
 
-    feature_columns = numeric_features + categorical_features
-    context_columns = [cfg.ROW_ID, cfg.TIME, *identifiers, *port_columns]
+    feature_columns = plan.features
+    context_columns = plan.context
     # Detect identical candidate features/context occurring on both sides.
     comparison_columns = list(dict.fromkeys([*feature_columns, *context_columns[1:]]))
     overlap_count = (
@@ -126,7 +137,7 @@ def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
         "test_rows": len(test),
         "train_test_feature_twins": int(overlap_count),
     }
-    complete_plan: dict[str, object] = {**plan_base, "split": split_metadata}
+    complete_plan: dict[str, object] = {**asdict(plan), "split": split_metadata}
 
     # Persist split tables and the plan that explains how columns were assigned.
     train.to_csv(cfg.DATA_PROCESSED / "train.csv", index=False)
