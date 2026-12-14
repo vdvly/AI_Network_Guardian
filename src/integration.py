@@ -13,6 +13,15 @@ from sklearn.model_selection import StratifiedShuffleSplit
 from src import config as cfg
 
 
+@dataclass
+class IntegrationResult:
+    """Return the train/test split and the reports that describe it."""
+
+    train: pd.DataFrame
+    test: pd.DataFrame
+    reports: dict[str, object]
+
+
 @dataclass(frozen=True)
 class FeaturePlan:
     """Assign transformed columns to model roles: features, context, exclusions."""
@@ -95,7 +104,7 @@ def split_data(
     return train, test
 
 
-def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
+def run_integration() -> IntegrationResult:
     """Split transformed data, summarize the split, and save tables and metadata."""
     cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
@@ -153,4 +162,4 @@ def run_integration() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, object]]:
         "class_share": class_share,
         "columns": column_summary,
     }
-    return train, test, reports
+    return IntegrationResult(train=train, test=test, reports=reports)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+from dataclasses import dataclass
 from math import isnan
 from numbers import Real
 
@@ -70,7 +71,14 @@ def transform_data(frame: pd.DataFrame) -> pd.DataFrame:
     return transformed
 
 
-def run_transformation() -> pd.DataFrame:
+@dataclass
+class TransformationResult:
+    """Return the canonicalized flow table."""
+
+    frame: pd.DataFrame
+
+
+def run_transformation() -> TransformationResult:
     """Read cleaned data, report a consistency check, and save transformed data."""
     source_path = cfg.DATA_PROCESSED / "flows_clean.csv"
     frame: pd.DataFrame = pd.read_csv(source_path)
@@ -88,4 +96,4 @@ def run_transformation() -> pd.DataFrame:
     )
 
     transformed.to_csv(cfg.DATA_PROCESSED / "flows_transformed.csv", index=False)
-    return transformed
+    return TransformationResult(frame=transformed)
