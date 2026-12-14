@@ -101,8 +101,8 @@ CATEGORICAL_FEATURES: tuple[str, ...] = (
 class EnrichmentResult:
     """Return enriched rows, leakage diagnostics, and preprocessing metadata."""
 
-    train_features: pd.DataFrame
-    test_features: pd.DataFrame
+    train_enriched: pd.DataFrame
+    test_enriched: pd.DataFrame
     leakage: pd.DataFrame
     output_feature_names: list[str]
     numeric_features: list[str]
@@ -578,8 +578,8 @@ def run_enrichment() -> EnrichmentResult:
     )
 
     return EnrichmentResult(
-        train_features=train_enriched,
-        test_features=test_enriched,
+        train_enriched=train_enriched,
+        test_enriched=test_enriched,
         leakage=leakage,
         output_feature_names=feature_names,
         numeric_features=numeric_features,
