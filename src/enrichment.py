@@ -276,7 +276,8 @@ def build_preprocessor(
     plain_numeric_features = [
         column for column in numeric_features if column not in log_features
     ]
-    # Log candidates are imputed first, transformed, then standardized.
+    # Order matters: impute before log1p (missing values are not loggable) and
+    # scale after it, so the scaler sees the logged distribution.
     log_pipeline = Pipeline(
         [
             ("impute", SimpleImputer(strategy="median")),
@@ -287,7 +288,6 @@ def build_preprocessor(
             ("scale", StandardScaler()),
         ]
     )
-    # Other numeric columns need median imputation and standard scaling only.
     numeric_pipeline = Pipeline(
         [
             ("impute", SimpleImputer(strategy="median")),
@@ -478,7 +478,6 @@ def run_enrichment() -> EnrichmentResult:
     train_enriched = add_flow_features(train)
     test_enriched = add_flow_features(test)
 
-    # Define predictor columns separately from target and raw context.
     numeric_features = list(NUMERIC_FEATURES)
     categorical_features = list(CATEGORICAL_FEATURES)
 
