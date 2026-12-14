@@ -5,11 +5,13 @@ from __future__ import annotations
 import unittest
 
 import numpy as np
+import pandas as pd
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from demo.server import (
     EXPLAIN,
+    OTHER_PROTOCOL,
     DemoState,
     FlowRecord,
     PredictRequest,
@@ -19,7 +21,9 @@ from demo.server import (
     endpoint,
     get_demo_state,
     is_loopback,
+    replay_stream,
 )
+from src import config as cfg
 
 
 class FakeModel:
@@ -181,6 +185,39 @@ class DemoApiTests(unittest.TestCase):
     def test_endpoint_formats_missing_values(self) -> None:
         self.assertEqual(endpoint(None, None), "?:?")
         self.assertEqual(endpoint("10.0.0.1", 443), "10.0.0.1:443")
+
+    def test_replay_stream_skips_flows_missing_measurements(self) -> None:
+        frame = pd.DataFrame(
+            {
+                cfg.ROW_ID: [1, 2, 3],
+                cfg.TIME: pd.to_datetime(
+                    [
+                        "2026-01-01 10:00:00",
+                        "2026-01-01 10:00:01",
+                        "2026-01-01 10:00:02",
+                    ]
+                ),
+                cfg.SRC_IP: ["10.0.0.1", "10.0.0.2", "10.0.0.3"],
+                cfg.SRC_PORT: [1000, 2000, 3000],
+                cfg.DST_IP: ["10.0.0.4", "10.0.0.5", "10.0.0.6"],
+                cfg.DST_PORT: [80, 443, 8080],
+                cfg.PROTOCOL: ["TCP", "UDP", float("nan")],
+                cfg.BYTES_SENT: [100.0, float("nan"), 300.0],
+                cfg.BYTES_RECEIVED: [50.0, 10.0, 20.0],
+                cfg.PACKETS: [2.0, float("nan"), 4.0],
+                cfg.DURATION: [0.5, 1.0, 2.0],
+                cfg.LABEL: [0, 1, 1],
+                "risk": [0.1, 0.9, 0.7],
+            }
+        )
+
+        records = replay_stream(frame, threshold=0.5)
+
+        self.assertEqual([record.id for record in records], [1, 3])
+        self.assertEqual(
+            [record.protocol for record in records], ["TCP", OTHER_PROTOCOL]
+        )
+        self.assertEqual([record.predicted for record in records], [0, 1])
 
     def test_is_loopback_accepts_only_local_hosts(self) -> None:
         self.assertTrue(is_loopback("127.0.0.1"))

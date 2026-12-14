@@ -247,26 +247,11 @@ def load_state() -> DemoState:
     if test.empty:
         raise RuntimeError("TEST split is empty; rerun the pipeline.")
     test["risk"] = model.predict_proba(model_frame(add_flow_features(test)))[:, 1]
-    stream = [
-        FlowRecord(
-            id=int(record[cfg.ROW_ID]),
-            time=record[cfg.TIME].strftime("%H:%M:%S"),
-            src=endpoint(record[cfg.SRC_IP], record[cfg.SRC_PORT]),
-            dst=endpoint(record[cfg.DST_IP], record[cfg.DST_PORT]),
-            protocol=(
-                OTHER_PROTOCOL
-                if pd.isna(record[cfg.PROTOCOL])
-                else record[cfg.PROTOCOL]
-            ),
-            bytes=int(record[cfg.BYTES_SENT] + record[cfg.BYTES_RECEIVED]),
-            packets=int(record[cfg.PACKETS]),
-            duration=round(float(record[cfg.DURATION]), 3),
-            risk=round(float(record["risk"]), 4),
-            predicted=int(record["risk"] >= threshold),
-            actual=int(record[cfg.LABEL]),
+    stream = replay_stream(test, threshold)
+    if not stream:
+        raise RuntimeError(
+            "TEST split has no complete flows to replay; rerun the pipeline."
         )
-        for record in test.to_dict(orient="records")
-    ]
     robustness = (
         json.loads(ROBUSTNESS_PATH.read_text(encoding="utf-8"))
         if ROBUSTNESS_PATH.exists()
@@ -287,6 +272,37 @@ def load_state() -> DemoState:
         stream=stream,
         summary=summary,
     )
+
+
+def replay_stream(scored: pd.DataFrame, threshold: float) -> list[FlowRecord]:
+    """Shape scored TEST rows into feed records, skipping incomplete flows.
+
+    Cleaning keeps invalid measurements as missing values, so a replay row can
+    have NaN bytes, packets or duration. Those cannot be shown as numbers, so
+    they are dropped explicitly instead of crashing on an int() cast.
+    """
+    measurements = [cfg.BYTES_SENT, cfg.BYTES_RECEIVED, cfg.PACKETS, cfg.DURATION]
+    complete = scored.dropna(subset=measurements)
+    return [
+        FlowRecord(
+            id=int(record[cfg.ROW_ID]),
+            time=record[cfg.TIME].strftime("%H:%M:%S"),
+            src=endpoint(record[cfg.SRC_IP], record[cfg.SRC_PORT]),
+            dst=endpoint(record[cfg.DST_IP], record[cfg.DST_PORT]),
+            protocol=(
+                OTHER_PROTOCOL
+                if pd.isna(record[cfg.PROTOCOL])
+                else record[cfg.PROTOCOL]
+            ),
+            bytes=int(record[cfg.BYTES_SENT] + record[cfg.BYTES_RECEIVED]),
+            packets=int(record[cfg.PACKETS]),
+            duration=round(float(record[cfg.DURATION]), 3),
+            risk=round(float(record["risk"]), 4),
+            predicted=int(record["risk"] >= threshold),
+            actual=int(record[cfg.LABEL]),
+        )
+        for record in complete.to_dict(orient="records")
+    ]
 
 
 def score_flow(payload: PredictRequest, state: DemoState) -> ScoreResponse:
