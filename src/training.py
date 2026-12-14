@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast
+from functools import partial
+from typing import Any, TypeAlias, cast
 
 import joblib
 import matplotlib.pyplot as plt
@@ -55,12 +56,24 @@ CV_SCORES = ("average_precision", "precision", "recall", "f1", "roc_auc")
 RANK_BY = (cfg.SELECTION_METRIC, "precision", "f1")
 
 
+# Every estimator type produced by the candidate registry.
+Classifier: TypeAlias = (
+    LogisticRegression
+    | RandomForestClassifier
+    | ExtraTreesClassifier
+    | HistGradientBoostingClassifier
+    | VotingClassifier
+    | StackingClassifier
+)
+
+
 @dataclass(frozen=True)
 class Candidate:
-    """Describe one candidate model for the comparison table."""
+    """Describe one candidate: comparison metadata plus an estimator factory."""
 
     family: str
     class_weight: str
+    build: Callable[[], Classifier]
 
 
 @dataclass
@@ -73,63 +86,77 @@ class TrainingResult:
     model: Pipeline
 
 
+def _logistic(weight: str | None) -> LogisticRegression:
+    return LogisticRegression(max_iter=2000, class_weight=weight)
+
+
+def _forest(weight: str | None) -> RandomForestClassifier:
+    return RandomForestClassifier(
+        n_estimators=300, class_weight=weight, random_state=cfg.RANDOM_STATE, n_jobs=-1
+    )
+
+
+def _extra(weight: str | None) -> ExtraTreesClassifier:
+    return ExtraTreesClassifier(
+        n_estimators=300, class_weight=weight, random_state=cfg.RANDOM_STATE, n_jobs=-1
+    )
+
+
+def _boosting(weight: str | None) -> HistGradientBoostingClassifier:
+    return HistGradientBoostingClassifier(
+        class_weight=weight, random_state=cfg.RANDOM_STATE
+    )
+
+
+def _members() -> list[tuple[str, Any]]:
+    return [
+        ("lr", _logistic("balanced")),
+        ("rf", _forest("balanced")),
+        ("gb", _boosting("balanced")),
+    ]
+
+
+def _voting() -> VotingClassifier:
+    return VotingClassifier(_members(), voting="soft")
+
+
+def _stacking() -> StackingClassifier:
+    return StackingClassifier(
+        _members(),
+        final_estimator=LogisticRegression(max_iter=2000),
+        cv=cfg.CV_FOLDS,
+    )
+
+
 CANDIDATES: dict[str, Candidate] = {
-    "logistic_regression": Candidate("linear", "none"),
-    "logistic_regression_weighted": Candidate("linear", "balanced"),
-    "random_forest": Candidate("bagging ensemble", "none"),
-    "random_forest_weighted": Candidate("bagging ensemble", "balanced"),
-    "extra_trees": Candidate("bagging ensemble", "none"),
-    "extra_trees_weighted": Candidate("bagging ensemble", "balanced"),
-    "gradient_boosting": Candidate("boosting ensemble", "none"),
-    "gradient_boosting_weighted": Candidate("boosting ensemble", "balanced"),
-    "soft_voting": Candidate("voting ensemble (LR + RF + GB)", "balanced"),
-    "stacking": Candidate("stacking ensemble (LR + RF + GB -> LR)", "balanced"),
+    "logistic_regression": Candidate("linear", "none", partial(_logistic, None)),
+    "logistic_regression_weighted": Candidate(
+        "linear", "balanced", partial(_logistic, "balanced")
+    ),
+    "random_forest": Candidate("bagging ensemble", "none", partial(_forest, None)),
+    "random_forest_weighted": Candidate(
+        "bagging ensemble", "balanced", partial(_forest, "balanced")
+    ),
+    "extra_trees": Candidate("bagging ensemble", "none", partial(_extra, None)),
+    "extra_trees_weighted": Candidate(
+        "bagging ensemble", "balanced", partial(_extra, "balanced")
+    ),
+    "gradient_boosting": Candidate(
+        "boosting ensemble", "none", partial(_boosting, None)
+    ),
+    "gradient_boosting_weighted": Candidate(
+        "boosting ensemble", "balanced", partial(_boosting, "balanced")
+    ),
+    "soft_voting": Candidate("voting ensemble (LR + RF + GB)", "balanced", _voting),
+    "stacking": Candidate(
+        "stacking ensemble (LR + RF + GB -> LR)", "balanced", _stacking
+    ),
 }
 
 
-def candidate_models() -> dict[str, Any]:
-    """Build fresh, unfitted classifiers keyed like ``CANDIDATES``."""
-    seed = cfg.RANDOM_STATE
-
-    def logistic(weight: str | None) -> LogisticRegression:
-        return LogisticRegression(max_iter=2000, class_weight=weight)
-
-    def forest(weight: str | None) -> RandomForestClassifier:
-        return RandomForestClassifier(
-            n_estimators=300, class_weight=weight, random_state=seed, n_jobs=-1
-        )
-
-    def extra(weight: str | None) -> ExtraTreesClassifier:
-        return ExtraTreesClassifier(
-            n_estimators=300, class_weight=weight, random_state=seed, n_jobs=-1
-        )
-
-    def boosting(weight: str | None) -> HistGradientBoostingClassifier:
-        return HistGradientBoostingClassifier(class_weight=weight, random_state=seed)
-
-    def members() -> list[tuple[str, Any]]:
-        return [
-            ("lr", logistic("balanced")),
-            ("rf", forest("balanced")),
-            ("gb", boosting("balanced")),
-        ]
-
-    return {
-        "logistic_regression": logistic(None),
-        "logistic_regression_weighted": logistic("balanced"),
-        "random_forest": forest(None),
-        "random_forest_weighted": forest("balanced"),
-        "extra_trees": extra(None),
-        "extra_trees_weighted": extra("balanced"),
-        "gradient_boosting": boosting(None),
-        "gradient_boosting_weighted": boosting("balanced"),
-        "soft_voting": VotingClassifier(members(), voting="soft"),
-        "stacking": StackingClassifier(
-            members(),
-            final_estimator=LogisticRegression(max_iter=2000),
-            cv=cfg.CV_FOLDS,
-        ),
-    }
+def candidate_models() -> dict[str, Classifier]:
+    """Build fresh, unfitted classifiers from the candidate registry."""
+    return {name: candidate.build() for name, candidate in CANDIDATES.items()}
 
 
 def _folds() -> StratifiedKFold:
@@ -143,7 +170,7 @@ def _folds() -> StratifiedKFold:
 def compare_models(
     features: np.ndarray,
     target: pd.Series,
-    candidates: dict[str, Any],
+    candidates: Mapping[str, Classifier],
 ) -> pd.DataFrame:
     """Score each candidate with stratified k-fold CV and rank best first."""
     rows: list[dict[str, object]] = []
@@ -155,7 +182,7 @@ def compare_models(
                 model, features, target, cv=_folds(), scoring=list(CV_SCORES)
             ),
         )
-        info = CANDIDATES.get(name, Candidate("other", "none"))
+        info = CANDIDATES[name]
         row: dict[str, object] = {
             "model": name,
             "family": info.family,
@@ -361,7 +388,8 @@ def run_training() -> TrainingResult:
     train_values = x_train[selected].to_numpy()
     test_values = x_test[selected].to_numpy()
 
-    comparison = compare_models(train_values, y_train, candidate_models())
+    models = candidate_models()
+    comparison = compare_models(train_values, y_train, models)
     comparison.to_csv(cfg.REPORTS / "model_comparison.csv", index=False)
     _plot_comparison(comparison)
     best_name = str(comparison.loc[0, "model"])
@@ -369,7 +397,7 @@ def run_training() -> TrainingResult:
 
     # The threshold comes from out-of-fold TRAIN predictions, never from TEST.
     out_of_fold = cross_val_predict(
-        candidate_models()[best_name],
+        models[best_name],
         train_values,
         y_train,
         cv=_folds(),
@@ -378,7 +406,7 @@ def run_training() -> TrainingResult:
     threshold = choose_threshold(y_train, out_of_fold, cfg.THRESHOLD_BETA)
 
     # TEST is used once, after the model and threshold are fixed.
-    classifier = candidate_models()[best_name].fit(train_values, y_train)
+    classifier = models[best_name].fit(train_values, y_train)
     risk: np.ndarray = classifier.predict_proba(test_values)[:, 1]
     predicted = (risk >= threshold).astype(int)
     matrix = confusion_matrix(y_test, predicted)
