@@ -84,13 +84,13 @@ class CleaningTests(unittest.TestCase):
 
 
 class EnrichmentTests(unittest.TestCase):
-    def test_safe_divide_handles_zero_and_missing_denominators(self) -> None:
-        numerator: pd.Series = pd.Series([10.0, 10.0, np.nan])
-        denominator: pd.Series = pd.Series([2.0, 0.0, 1.0])
+    def test_safe_divide_handles_non_positive_and_missing_denominators(self) -> None:
+        numerator: pd.Series = pd.Series([10.0, 10.0, 10.0, np.nan])
+        denominator: pd.Series = pd.Series([2.0, 0.0, -2.0, 1.0])
         result = safe_divide(numerator, denominator)
 
-        self.assertEqual(result.iloc[:2].tolist(), [5.0, 0.0])
-        self.assertTrue(pd.isna(result.iloc[2]))
+        self.assertEqual(result.iloc[:3].tolist(), [5.0, 0.0, 0.0])
+        self.assertTrue(pd.isna(result.iloc[3]))
 
     def test_flow_features_use_flow_level_context(self) -> None:
         frame = sample_flows()

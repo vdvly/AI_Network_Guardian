@@ -111,7 +111,7 @@ class EnrichmentResult:
 
 
 def safe_divide(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
-    """Divide numeric series, using zero for zero denominators and NaN if missing."""
+    """Divide numeric series: zero for non-positive denominators, NaN if missing."""
     numerator = pd.to_numeric(numerator, errors="coerce")
     denominator = pd.to_numeric(denominator, errors="coerce")
     return (
