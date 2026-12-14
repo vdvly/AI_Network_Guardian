@@ -47,7 +47,7 @@ from src.enrichment import (
     model_frame,
 )
 from src.integration import split_data
-from src.selection import SELECTED_FEATURES_FILE
+from src.selection import load_selected_features
 from src.training import build_model_pipeline, candidate_models
 
 # Ports below this value are "well-known"; every benign flow in the capture uses one.
@@ -119,12 +119,6 @@ def score_predictions(
     }
 
 
-def _selected_features() -> set[str]:
-    """Read the encoded feature names kept by the selection stage."""
-    path = cfg.DATA_PROCESSED / SELECTED_FEATURES_FILE
-    return set(json.loads(path.read_text(encoding="utf-8"))["selected"])
-
-
 def fit_and_score(
     train: pd.DataFrame,
     test: pd.DataFrame,
@@ -151,7 +145,7 @@ def fit_and_score(
         for feature in add
         for position in encoded_column_owners(fitted).get(feature, [])
     }
-    selected = _selected_features()
+    selected = set(load_selected_features())
     keep = [
         position
         for position, name in enumerate(fitted.get_feature_names_out())

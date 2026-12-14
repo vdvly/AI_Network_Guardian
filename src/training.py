@@ -48,7 +48,7 @@ from sklearn.pipeline import Pipeline
 
 from src import config as cfg
 from src.enrichment import add_flow_features, model_frame
-from src.selection import SELECTED_FEATURES_FILE
+from src.selection import load_selected_features
 
 # Cross-validation scores reported for every candidate.
 CV_SCORES = ("average_precision", "precision", "recall", "f1", "roc_auc")
@@ -243,9 +243,8 @@ def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
 
 
 def _load_selected(columns: pd.Index) -> list[str]:
-    """Read the features chosen by the selection stage, in matrix order."""
-    path = cfg.DATA_PROCESSED / SELECTED_FEATURES_FILE
-    chosen = set(json.loads(path.read_text(encoding="utf-8"))["selected"])
+    """Keep the features chosen by the selection stage, in matrix column order."""
+    chosen = set(load_selected_features())
     return [str(column) for column in columns if column in chosen]
 
 

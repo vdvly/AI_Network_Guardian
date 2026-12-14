@@ -30,7 +30,14 @@ from src import config as cfg
 
 # Correlation above which two features are treated as duplicates.
 DUPLICATE_CORRELATION = 0.98
-SELECTED_FEATURES_FILE = "selected_features.json"
+_SELECTED_FEATURES_FILE = "selected_features.json"
+
+
+def load_selected_features() -> list[str]:
+    """Read the encoded feature names kept by the selection stage."""
+    path = cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return [str(name) for name in payload["selected"]]
 
 
 @dataclass
@@ -336,7 +343,7 @@ def run_selection() -> SelectionResult:
     _plot(report, cv_scores, len(selected))
     _plot_correlation_vs_forest(report)
 
-    (cfg.DATA_PROCESSED / SELECTED_FEATURES_FILE).write_text(
+    (cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE).write_text(
         json.dumps(
             {
                 "selected": selected,
