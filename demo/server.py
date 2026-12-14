@@ -391,8 +391,12 @@ async def get_stream(state: State, offset: int = 0, n: int = 5) -> StreamRespons
 
 
 @app.post("/api/predict")
-async def predict(payload: PredictRequest, state: State) -> ScoreResponse:
-    """Score a custom flow and return the verdict with supporting measurements."""
+def predict(payload: PredictRequest, state: State) -> ScoreResponse:
+    """Score a custom flow and return the verdict with supporting measurements.
+
+    Declared sync on purpose: FastAPI then runs the pandas/sklearn work in its
+    threadpool instead of blocking the event loop.
+    """
     try:
         return score_flow(payload, state)
     except (KeyError, TypeError, ValueError) as error:
