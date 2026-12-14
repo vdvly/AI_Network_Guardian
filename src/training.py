@@ -1,11 +1,12 @@
 """Select, evaluate, explain, and export the network-flow classifier.
 
 Candidates cover a linear model, bagging ensembles (random forest, extra
-trees), boosting (histogram gradient boosting), and two meta-ensembles (soft
-voting and stacking), each with and without balanced class weights. They are
-compared with stratified cross-validation on TRAIN using the selected
-features, ranked by average precision, and the winner is evaluated once on
-TEST with a decision threshold chosen on out-of-fold TRAIN predictions.
+trees), and boosting (histogram gradient boosting), each with and without
+balanced class weights, plus two meta-ensembles (soft voting and stacking)
+exported in their balanced form only. They are compared with stratified
+cross-validation on TRAIN using the selected features, ranked by average
+precision, and the winner is evaluated once on TEST with a decision threshold
+chosen on out-of-fold TRAIN predictions.
 """
 
 from __future__ import annotations
