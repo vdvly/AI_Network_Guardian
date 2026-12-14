@@ -326,6 +326,45 @@ def build_preprocessor(
     )
 
 
+def encoded_column_owners(preprocessor: ColumnTransformer) -> dict[str, list[int]]:
+    """Map each source column to the encoded output positions it produces.
+
+    ``preprocessor`` must be fitted. Numeric blocks pass one output per input
+    column; a categorical block expands each column to its one-hot categories.
+    Ownership is read from the fitted blocks' own metadata, never from the
+    generated feature-name strings, so a preprocessing change cannot silently
+    misattribute columns.
+    """
+    owners: dict[str, list[int]] = {}
+    for block, transformer, columns in preprocessor.transformers_:
+        indices = preprocessor.output_indices_.get(block)
+        if indices is None or isinstance(transformer, str):
+            continue
+        encoder = (
+            transformer.named_steps.get("onehot")
+            if isinstance(transformer, Pipeline)
+            else transformer
+        )
+        if isinstance(encoder, OneHotEncoder):
+            dropped = encoder.drop_idx_
+            widths = [
+                len(categories) - (0 if drop is None else 1)
+                for categories, drop in zip(
+                    encoder.categories_,
+                    dropped
+                    if dropped is not None
+                    else [None] * len(encoder.categories_),
+                )
+            ]
+        else:
+            widths = [1] * len(columns)
+        position = int(indices.start)
+        for column, width in zip(columns, widths):
+            owners[str(column)] = list(range(position, position + width))
+            position += width
+    return owners
+
+
 # Human-readable formula and missing-value rule for every model candidate.
 FEATURE_FORMULAS: dict[str, tuple[str, str]] = {
     cfg.DURATION: ("raw: flow duration in seconds", "negative/invalid -> missing"),

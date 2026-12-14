@@ -43,6 +43,7 @@ from src.enrichment import (
     add_flow_features,
     build_preprocessor,
     choose_log_features,
+    encoded_column_owners,
     model_frame,
 )
 from src.integration import split_data
@@ -144,12 +145,17 @@ def fit_and_score(
 
     log_features = choose_log_features(train_matrix, numeric_features)
     preprocessor = build_preprocessor(numeric_features, categorical, log_features)
-    names = list(preprocessor.fit(train_matrix).get_feature_names_out())
+    fitted = preprocessor.fit(train_matrix)
+    added = {
+        position
+        for feature in add
+        for position in encoded_column_owners(fitted).get(feature, [])
+    }
     selected = _selected_features()
     keep = [
         position
-        for position, name in enumerate(names)
-        if name in selected or any(name == f or name.startswith(f"{f}_") for f in add)
+        for position, name in enumerate(fitted.get_feature_names_out())
+        if name in selected or position in added
     ]
     pipeline = build_model_pipeline(preprocessor, keep, candidate_models()[model_name])
     pipeline.fit(train_matrix, target)
