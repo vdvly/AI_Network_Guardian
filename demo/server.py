@@ -14,6 +14,7 @@ import webbrowser
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -26,7 +27,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
@@ -123,11 +124,18 @@ class PredictRequest(BaseModel):
     protocol: str
     source_port: int = Field(ge=0, le=65535)
     destination_port: int = Field(ge=0, le=65535)
-    time: str | None = None
+    time: datetime | None = None
     duration: float = Field(ge=0)
     packet_count: int = Field(gt=0)
     bytes_sent: int = Field(ge=0)
     bytes_received: int = Field(ge=0)
+
+    @field_validator("protocol")
+    @classmethod
+    def _known_protocol(cls, value: str) -> str:
+        if value not in PROTOCOLS:
+            raise ValueError(f"protocol must be one of {PROTOCOLS}")
+        return value
 
 
 class Signal(BaseModel):
@@ -282,10 +290,8 @@ def load_state() -> DemoState:
 
 def score_flow(payload: PredictRequest, state: DemoState) -> ScoreResponse:
     """Score one flow with the exported pipeline and explain the verdict."""
-    if payload.protocol not in PROTOCOLS:
-        raise ValueError(f"protocol must be one of {PROTOCOLS}")
     row: dict[str, Any] = {
-        cfg.TIME: pd.to_datetime(payload.time or pd.Timestamp.now()),
+        cfg.TIME: payload.time or pd.Timestamp.now(),
         cfg.SRC_IP: payload.src_ip,
         cfg.DST_IP: payload.dst_ip,
         cfg.SRC_PORT: payload.source_port,
