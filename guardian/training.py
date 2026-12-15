@@ -400,7 +400,7 @@ def run_training() -> TrainingResult:
 
     x_train, x_test, y_train, y_test = _load_split()
     selected = _load_selected(x_train.columns)
-    keep_columns = [x_train.columns.get_loc(column) for column in selected]
+    keep_columns = x_train.columns.get_indexer(selected).tolist()
     # Plain arrays match what the pipeline hands the classifier at inference.
     train_values = x_train[selected].to_numpy()
     test_values = x_test[selected].to_numpy()
