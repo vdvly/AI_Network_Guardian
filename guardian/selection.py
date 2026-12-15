@@ -340,11 +340,13 @@ def run_selection() -> SelectionResult:
             }
         )
     report = pd.DataFrame(rows)
-    for score, rank in (
+    for score_column, rank_column in (
         ("label_correlation", "correlation_rank"),
         ("forest_importance", "forest_rank"),
     ):
-        report[rank] = report[score].rank(ascending=False, method="min").astype("Int64")
+        report[rank_column] = (
+            report[score_column].rank(ascending=False, method="min").astype("Int64")
+        )
     report["elimination_rank"] = report["elimination_rank"].astype("Int64")
     report = report.sort_values(
         "forest_importance", ascending=False, na_position="last"
