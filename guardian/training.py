@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import joblib
 import numpy as np
@@ -85,7 +85,7 @@ class Candidate:
     """Describe one candidate: comparison metadata plus an estimator factory."""
 
     family: str
-    class_weight: str
+    class_weight: Literal["none", "balanced"]
     build: Callable[[], Classifier]
 
 
@@ -121,7 +121,7 @@ def _boosting(weight: str | None) -> HistGradientBoostingClassifier:
     )
 
 
-def _members() -> list[tuple[str, Any]]:
+def _members() -> list[tuple[str, Classifier]]:
     return [
         ("lr", _logistic("balanced")),
         ("rf", _forest("balanced")),
