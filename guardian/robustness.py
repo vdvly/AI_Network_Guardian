@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import joblib
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
@@ -199,6 +198,8 @@ def _add_rows(
 
 def _plot(table: pd.DataFrame) -> None:
     """Precision and recall per scenario, on all flows and on the hard cases."""
+    import matplotlib.pyplot as plt
+
     scored = table.dropna(subset=["recall"])
     scenarios = list(scored["scenario"].unique())
     positions = np.arange(len(scenarios))

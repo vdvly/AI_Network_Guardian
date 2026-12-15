@@ -19,7 +19,6 @@ from functools import partial
 from typing import Any, TypeAlias, cast
 
 import joblib
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -267,6 +266,8 @@ def _load_selected(columns: pd.Index) -> list[str]:
 
 def _plot_comparison(comparison: pd.DataFrame) -> None:
     """Grouped bars of CV precision, recall, and average precision per candidate."""
+    import matplotlib.pyplot as plt
+
     ordered = comparison.iloc[::-1]
     labels = ordered["model"].str.replace("_", " ")
     positions = np.arange(len(ordered))
@@ -296,6 +297,8 @@ def _plot_evaluation(
     threshold: float,
 ) -> None:
     """Confusion matrix, precision-recall curve, and ROC curve on TEST."""
+    import matplotlib.pyplot as plt
+
     figure, axes = plt.subplots(1, 3, figsize=(16, 4.8))
     ConfusionMatrixDisplay(matrix, display_labels=["benign", "malicious"]).plot(
         ax=axes[0], cmap="Blues", colorbar=False
@@ -335,6 +338,8 @@ def _plot_evaluation(
 
 def _plot_threshold(y_test: pd.Series, risk: np.ndarray, threshold: float) -> None:
     """Precision and recall on TEST as the decision threshold moves."""
+    import matplotlib.pyplot as plt
+
     precision, recall, thresholds = precision_recall_curve(y_test, risk)
     figure, axis = plt.subplots(figsize=(8, 4.5))
     axis.plot(
@@ -358,6 +363,8 @@ def _plot_threshold(y_test: pd.Series, risk: np.ndarray, threshold: float) -> No
 
 def _plot_importance(importance: pd.Series) -> None:
     """Draw the strongest permutation importances as a horizontal bar chart."""
+    import matplotlib.pyplot as plt
+
     figure, axis = plt.subplots(figsize=(8, 5))
     importance.head(12)[::-1].plot.barh(ax=axis, color="#2b6cb0")
     axis.set_title(

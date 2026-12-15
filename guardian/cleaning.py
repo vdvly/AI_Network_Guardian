@@ -5,10 +5,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 
 from guardian import config as cfg
 
@@ -210,6 +208,9 @@ def run_cleaning() -> CleaningResult:
     # Persist the cleaned table and a separate summary of unusual measurements.
     result.frame.to_csv(cfg.DATA_PROCESSED / cfg.FLOWS_CLEAN_FILE, index=False)
     result.outliers.to_csv(cfg.REPORTS / "outlier_summary.csv", index=False)
+
+    import matplotlib.pyplot as plt
+    import seaborn as sns
 
     sns.set_theme(style="whitegrid")
     _, axis = plt.subplots()

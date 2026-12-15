@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
@@ -161,6 +160,8 @@ def _ranking_forest() -> RandomForestClassifier:
 
 def _plot(report: pd.DataFrame, cv_scores: pd.DataFrame, chosen: int) -> None:
     """Show mutual information per feature and the RFECV score curve."""
+    import matplotlib.pyplot as plt
+
     figure, (left, right) = plt.subplots(1, 2, figsize=(13, 5.5))
     ranked = report.sort_values("mutual_information")
     colors = ranked["selected"].map({True: "#2b6cb0", False: "#a0aec0"})
@@ -200,6 +201,8 @@ def _plot(report: pd.DataFrame, cv_scores: pd.DataFrame, chosen: int) -> None:
 
 def _plot_correlation_vs_forest(report: pd.DataFrame) -> None:
     """Compare label correlation with random-forest importance, both scaled to 0-1."""
+    import matplotlib.pyplot as plt
+
     ranked = report.dropna(subset=["forest_importance"]).sort_values(
         "forest_importance"
     )
