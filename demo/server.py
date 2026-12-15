@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import logging
 import threading
 import webbrowser
 from collections.abc import AsyncGenerator
@@ -422,6 +423,13 @@ async def handle_http_error(
         status_code=exc.status_code,
         headers=exc.headers,
     )
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+    """Log unexpected failures and answer in the dashboard's error shape."""
+    logging.getLogger(__name__).error("Unhandled demo error", exc_info=exc)
+    return JSONResponse({"error": "internal error"}, status_code=500)
 
 
 @app.get("/", include_in_schema=False)

@@ -36,6 +36,13 @@ class FakeModel:
         return np.array([[1.0 - self.risk, self.risk]])
 
 
+class BrokenModel:
+    """Fail like a misconfigured model would."""
+
+    def predict_proba(self, _frame: object) -> np.ndarray:
+        raise ValueError("model exploded")
+
+
 def make_flow(index: int) -> FlowRecord:
     """Build one replayed flow with the fields the dashboard reads."""
     return FlowRecord(
@@ -172,6 +179,17 @@ class DemoApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("src_ip", response.json()["error"])
+
+    def test_unhandled_error_returns_dashboard_shape(self) -> None:
+        self.state.model = BrokenModel()
+        client = TestClient(app, raise_server_exceptions=False)
+        try:
+            response = client.post("/api/predict", json=payload())
+        finally:
+            client.close()
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {"error": "internal error"})
 
     def test_unknown_path_returns_dashboard_shape(self) -> None:
         response = self.client.get("/api/unknown")
