@@ -14,9 +14,9 @@ import matplotlib.pyplot as plt
 from guardian import config as cfg
 from guardian.cleaning import run_cleaning
 from guardian.enrichment import run_enrichment
-from guardian.integration import run_integration
 from guardian.robustness import run_robustness
 from guardian.selection import run_selection
+from guardian.splitting import run_splitting
 from guardian.training import run_training
 from guardian.transformation import run_transformation
 
@@ -60,7 +60,7 @@ def main() -> None:
     stages: list[tuple[str, Callable[[], object]]] = [
         ("cleaning", run_cleaning),
         ("transformation", run_transformation),
-        ("integration", run_integration),
+        ("splitting", run_splitting),
         ("enrichment", run_enrichment),
         ("selection", run_selection),
         ("training", run_training),

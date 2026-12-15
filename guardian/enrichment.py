@@ -501,10 +501,10 @@ def run_enrichment() -> EnrichmentResult:
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
 
     train: pd.DataFrame = pd.read_csv(
-        require_artifact(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, "integration")
+        require_artifact(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, "splitting")
     )
     test: pd.DataFrame = pd.read_csv(
-        require_artifact(cfg.DATA_PROCESSED / cfg.TEST_FILE, "integration")
+        require_artifact(cfg.DATA_PROCESSED / cfg.TEST_FILE, "splitting")
     )
     train[cfg.TIME] = pd.to_datetime(train[cfg.TIME])
     test[cfg.TIME] = pd.to_datetime(test[cfg.TIME])

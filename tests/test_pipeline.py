@@ -19,7 +19,6 @@ from guardian.enrichment import (
     model_frame,
     safe_divide,
 )
-from guardian.integration import split_data
 from guardian.robustness import (
     port_rule_predictions,
     score_predictions,
@@ -32,6 +31,7 @@ from guardian.selection import (
     label_correlation,
     one_standard_error_size,
 )
+from guardian.splitting import split_data
 from guardian.training import (
     CANDIDATES,
     candidate_models,

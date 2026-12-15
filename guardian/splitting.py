@@ -13,11 +13,11 @@ from sklearn.model_selection import StratifiedShuffleSplit
 from guardian import config as cfg
 from guardian.artifacts import read_timed_table
 
-__all__ = ["FeaturePlan", "IntegrationResult", "run_integration", "split_data"]
+__all__ = ["FeaturePlan", "SplitResult", "run_splitting", "split_data"]
 
 
 @dataclass
-class IntegrationResult:
+class SplitResult:
     """Return the train/test split and the reports that describe it."""
 
     train: pd.DataFrame
@@ -113,7 +113,7 @@ def split_data(
     return train, test
 
 
-def run_integration() -> IntegrationResult:
+def run_splitting() -> SplitResult:
     """Split transformed data, summarize the split, and save tables and metadata."""
     cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
@@ -170,4 +170,4 @@ def run_integration() -> IntegrationResult:
         "class_share": class_share,
         "columns": column_summary,
     }
-    return IntegrationResult(train=train, test=test, reports=reports)
+    return SplitResult(train=train, test=test, reports=reports)

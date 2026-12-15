@@ -48,8 +48,8 @@ from guardian.enrichment import (
     encoded_column_owners,
     model_frame,
 )
-from guardian.integration import split_data
 from guardian.selection import load_selected_features
+from guardian.splitting import split_data
 from guardian.training import candidate_models
 
 __all__ = [
@@ -175,8 +175,8 @@ def fit_and_score(
 
 
 def _read_split(name: str) -> pd.DataFrame:
-    """Read a split table written by integration with parsed timestamps."""
-    return read_timed_table(name, "integration")
+    """Read a split table written by splitting with parsed timestamps."""
+    return read_timed_table(name, "splitting")
 
 
 def _add_rows(

@@ -451,7 +451,7 @@ def run_training() -> TrainingResult:
     guardian = build_model_pipeline(preprocessor, keep_columns, classifier)
     # The column filter only needs to learn the matrix width; the other steps are already fitted.
     guardian.named_steps["select"].fit(x_train.to_numpy())
-    raw_test = read_timed_table(cfg.TEST_FILE, "integration")
+    raw_test = read_timed_table(cfg.TEST_FILE, "splitting")
     end_to_end = guardian.predict_proba(model_frame(add_flow_features(raw_test)))[:, 1]
     if not np.allclose(end_to_end, risk):
         raise ValueError("Raw-flow pipeline does not reproduce the matrix predictions")

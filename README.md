@@ -79,7 +79,7 @@ functions directly and captures generated plots.
 | --- | --- | --- | --- |
 | 1. Cleaning | [`01_data_cleaning.ipynb`](notebooks/01_data_cleaning.ipynb) | Validates the fixed schema, preserves row identity, coerces invalid cells to missing values, and records outliers. | `flows_clean.csv`, `cleaning_log.json`, `outlier_summary.csv` |
 | 2. Transformation | [`02_data_transformation.ipynb`](notebooks/02_data_transformation.ipynb) | Applies canonical dtypes and column definitions. | `flows_transformed.csv` |
-| 3. Integration | [`03_data_integration.ipynb`](notebooks/03_data_integration.ipynb) | Builds the stratified split and records the feature/context plan. | `train.csv`, `test.csv`, `feature_plan.json` |
+| 3. Splitting | [`03_data_splitting.ipynb`](notebooks/03_data_splitting.ipynb) | Builds the stratified split and records the feature/context plan. | `train.csv`, `test.csv`, `feature_plan.json` |
 | 4. Enrichment | [`04_data_enrichment.ipynb`](notebooks/04_data_enrichment.ipynb) | Derives flow features, checks leakage, and fits the train-only encoder/scaler. | `X_*.csv`, `y_*.csv`, `preprocessor.joblib`, `feature_names.json`, `feature_dictionary.csv` |
 | 5. Feature selection | [`05_feature_selection.ipynb`](notebooks/05_feature_selection.ipynb) | Drops constant and duplicate columns, compares label correlation with mutual information and random-forest importance, and runs RFECV with a class-weighted random forest. | `selected_features.json`, `feature_selection.csv` |
 | 6. Model training | [`06_model_training.ipynb`](notebooks/06_model_training.ipynb) | Compares ten candidates by average precision with 5-fold CV on TRAIN, chooses a precision-first threshold, evaluates once on TEST, and exports the model. | `guardian_model.joblib`, `model_metrics.json`, `model_comparison.csv` |
@@ -365,7 +365,7 @@ it beyond loopback with `--host` is refused unless you also pass
 │   ├── cleaning.py          # Schema validation and cleaning reports
 │   ├── config.py            # Shared paths, schema, and split settings
 │   ├── enrichment.py        # Derived features and train-only preprocessing
-│   ├── integration.py       # Train/test split and feature plan
+│   ├── splitting.py       # Train/test split and feature plan
 │   ├── robustness.py        # Shortcut baselines, ablations, chronological split
 │   ├── selection.py         # Variance/duplicate filters, forest vs correlation, RFECV
 │   ├── training.py          # Ten candidates, threshold choice, evaluation, export

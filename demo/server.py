@@ -236,7 +236,7 @@ def load_state() -> DemoState:
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     threshold = float(metrics["threshold"])
 
-    train = add_flow_features(read_timed_table(cfg.TRAIN_FILE, "integration"))
+    train = add_flow_features(read_timed_table(cfg.TRAIN_FILE, "splitting"))
     benign = train[train[cfg.LABEL] == 0]
     if benign.empty:
         raise RuntimeError("TRAIN split has no benign flows; rerun the pipeline.")
@@ -249,7 +249,7 @@ def load_state() -> DemoState:
     }
 
     # Held-out TEST flows (never seen in training) replayed in time order.
-    test = read_timed_table(cfg.TEST_FILE, "integration").sort_values(
+    test = read_timed_table(cfg.TEST_FILE, "splitting").sort_values(
         [cfg.TIME, cfg.ROW_ID]
     )
     if test.empty:

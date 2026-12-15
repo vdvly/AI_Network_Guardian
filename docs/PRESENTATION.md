@@ -100,7 +100,7 @@ These are exactly the shortcuts that stage 7 audits.
 flowchart LR
     A[Raw CSV] --> B[1. Cleaning]
     B --> C[2. Transformation]
-    C --> D[3. Integration]
+    C --> D[3. Splitting]
     D --> E[4. Enrichment]
     E --> S[5. Feature selection]
     S --> F[6. Training]
@@ -183,7 +183,7 @@ silently dropped. The audit log makes every cleaning decision reviewable.
 **Why it matters:** downstream stages can rely on consistent types and labels
 instead of repeating conversions.
 
-### Stage 3 — Integration
+### Stage 3 — Splitting
 
 **Goal:** create a reproducible split and make the feature plan explicit.
 
@@ -663,7 +663,7 @@ guardian/
   artifacts.py        Stage artifact contract checks
   cleaning.py         Schema validation, cleaning, IQR outlier report
   transformation.py   Canonical dtypes and readable values
-  integration.py      Stratified/time split and feature plan
+  splitting.py      Stratified/time split and feature plan
   enrichment.py       Derived features, encoding, leakage check, preprocessor
   selection.py        Variance/duplicate filters, forest vs correlation, RFECV
   training.py         Ten candidates, threshold choice, TEST evaluation, export
