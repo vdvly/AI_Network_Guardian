@@ -16,8 +16,8 @@ hour_sin,numeric,"sin(2*pi*hour/24), hour includes minutes",from the flow timest
 hour_cos,numeric,"cos(2*pi*hour/24), hour includes minutes",from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
 day_of_week,numeric,"weekday, Monday = 0 ... Sunday = 6",from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
 is_weekend,numeric,1 if day_of_week >= 5 else 0,from the flow timestamp,median impute -> standard scale,excluded: time-of-day shortcut (INCLUDE_TIME_FEATURES)
-src_is_private,numeric,1 if the source IP is private (RFC 1918) else 0,missing IP -> missing,median impute -> standard scale,model input
-dst_is_private,numeric,1 if the destination IP is private else 0,missing IP -> missing,median impute -> standard scale,model input
+src_is_private,numeric,1 if the source IP is private/reserved per ipaddress.is_private else 0,missing IP -> missing,median impute -> standard scale,model input
+dst_is_private,numeric,1 if the destination IP is private/reserved per ipaddress.is_private else 0,missing IP -> missing,median impute -> standard scale,model input
 same_subnet_24,numeric,1 if source and destination share a /24 network,missing IP -> missing,median impute -> standard scale,model input
 protocol,categorical,protocol code mapped to TCP / UDP / ICMP,unmapped code -> 'missing',impute 'missing' -> one-hot (one column if binary),model input
 src_port_range,categorical,"source port: well_known <1024, registered <49152, dynamic",missing port -> 'missing',impute 'missing' -> one-hot (one column if binary),model input
