@@ -41,6 +41,7 @@ from guardian.enrichment import (
     NUMERIC_FEATURES,
     PORT_FEATURES,
     TIME_FEATURES,
+    WELL_KNOWN_PORT_LIMIT,
     add_flow_features,
     build_preprocessor,
     choose_log_features,
@@ -59,8 +60,6 @@ __all__ = [
     "time_rule_predictions",
 ]
 
-# Ports below this value are "well-known"; every benign flow in the capture uses one.
-WELL_KNOWN_PORT_LIMIT = 1024
 # Every malicious flow in the capture falls in this clock window (20:00-01:59).
 ATTACK_HOURS = (20, 21, 22, 23, 0, 1)
 
@@ -74,7 +73,7 @@ class RobustnessResult:
 
 
 def port_rule_predictions(frame: pd.DataFrame) -> np.ndarray:
-    """Flag a flow as malicious when its destination port is 1024 or higher."""
+    """Flag a flow as malicious when its destination port is not well-known."""
     ports = pd.to_numeric(frame[cfg.DST_PORT], errors="coerce")
     return (ports >= WELL_KNOWN_PORT_LIMIT).to_numpy(dtype=int)
 
@@ -141,6 +140,11 @@ def fit_and_score(
     or when they come from a feature listed in ``add``. The preprocessor is
     fitted once and the classifier is trained on its selected outputs.
     """
+    known = {*NUMERIC_FEATURES, *CATEGORICAL_FEATURES, *TIME_FEATURES}
+    unknown = [feature for feature in (*exclude, *add) if feature not in known]
+    if unknown:
+        raise ValueError(f"Unknown features to add or exclude: {unknown}")
+
     numeric_features = [c for c in (*NUMERIC_FEATURES, *add) if c not in exclude]
     categorical = [c for c in CATEGORICAL_FEATURES if c not in exclude]
     train_matrix = model_frame(add_flow_features(train), numeric_features, categorical)

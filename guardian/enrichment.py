@@ -26,6 +26,7 @@ __all__ = [
     "NUMERIC_FEATURES",
     "PORT_FEATURES",
     "TIME_FEATURES",
+    "WELL_KNOWN_PORT_LIMIT",
     "EnrichmentResult",
     "add_flow_features",
     "build_preprocessor",
@@ -38,6 +39,8 @@ __all__ = [
 
 # Port-bucket features: derived from the numeric ports, modelled as categories.
 PORT_FEATURES = ("src_port_range", "dst_port_range")
+# Ports below this value are well-known (system) ports.
+WELL_KNOWN_PORT_LIMIT = 1024
 
 # Features computed from each flow, not learned across the full dataset.
 DERIVED_FEATURES = (
@@ -129,8 +132,8 @@ def _port_range(values: pd.Series) -> pd.Series:
     numeric_values = pd.to_numeric(values, errors="coerce")
     categories = np.select(
         [
-            numeric_values.between(0, 1023),
-            numeric_values.between(1024, 49151),
+            numeric_values.between(0, WELL_KNOWN_PORT_LIMIT - 1),
+            numeric_values.between(WELL_KNOWN_PORT_LIMIT, 49151),
             numeric_values >= 49152,
         ],
         ["well_known", "registered", "dynamic"],
