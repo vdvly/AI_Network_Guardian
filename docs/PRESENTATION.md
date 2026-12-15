@@ -694,10 +694,10 @@ source .venv/bin/activate
 python -m pip install -e .
 
 # 2. Full pipeline (writes datasets, model, reports, plots)
-python scripts/run_pipeline.py
+python -m scripts.run_pipeline
 
 # 3. Live demo
-python demo/server.py
+python -m demo.server
 # open http://127.0.0.1:8000/
 
 # 4. Tests and quality gates

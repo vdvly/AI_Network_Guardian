@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Callable
-from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 from src import config as cfg
 from src.cleaning import run_cleaning
@@ -24,7 +19,7 @@ from src.selection import run_selection
 from src.training import run_training
 from src.transformation import run_transformation
 
-BUILD = ROOT / "build"
+BUILD = cfg.ROOT / "build"
 
 
 def save_figures(graph_number: int) -> int:

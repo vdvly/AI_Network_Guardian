@@ -286,7 +286,7 @@ bytes_per_packet
 ### 4. Run the complete pipeline
 
 ```bash
-python scripts/run_pipeline.py
+python -m scripts.run_pipeline
 ```
 
 On success, the command writes `build/pipeline_success.json`, including the
@@ -320,7 +320,7 @@ interpreter; the pipeline's runtime minimum remains Python 3.10.
 ### 5. Start the live demo
 
 ```bash
-python demo/server.py
+python -m demo.server
 ```
 
 This opens `http://127.0.0.1:8000/` in your browser (use `--port` to change the
@@ -431,7 +431,7 @@ together so the generated reports remain trustworthy.
 Before using a generated dataset in an experiment:
 
 1. confirm the raw file is the intended capture;
-2. run `python scripts/run_pipeline.py` from the repository root;
+2. run `python -m scripts.run_pipeline` from the repository root;
 3. inspect `build/pipeline_success.json`;
 4. review `reports/cleaning_log.json` and `reports/outlier_summary.csv`;
 5. verify `feature_plan.json` matches the experiment design; and

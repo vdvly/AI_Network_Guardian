@@ -1,6 +1,9 @@
 """AI Network Guardian live demo: replays held-out flows through the trained model and scores custom flows.
 
-Run from the repository root (after scripts/run_pipeline.py):  python demo/server.py
+Run from the repository root (after `python -m scripts.run_pipeline`):
+
+    python -m demo.server
+
 Serves the dashboard and JSON API with FastAPI and uvicorn.
 """
 
@@ -9,7 +12,6 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
-import sys
 import threading
 import webbrowser
 from collections.abc import AsyncGenerator
@@ -18,9 +20,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 import joblib
 import pandas as pd
@@ -220,7 +219,7 @@ def load_state() -> DemoState:
     """Load the trained model, TRAIN benign ranges, and the TEST replay stream."""
     if not MODEL_PATH.exists() or not METRICS_PATH.exists():
         raise RuntimeError(
-            "Model not found. Run `python scripts/run_pipeline.py` first."
+            "Model not found. Run `python -m scripts.run_pipeline` first."
         )
     model = joblib.load(MODEL_PATH)
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
