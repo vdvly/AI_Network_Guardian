@@ -90,6 +90,23 @@ class CleaningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, cfg.LABEL):
             clean_data(frame)
 
+    def test_duplicate_and_unlabeled_rows_are_dropped_and_counted(self) -> None:
+        frame = pd.concat([sample_flows(), sample_flows().iloc[[0]]], ignore_index=True)
+        frame.loc[3, cfg.LABEL] = np.nan
+
+        result = clean_data(frame)
+
+        self.assertEqual(result.log["exact_duplicates_removed"], 1)
+        self.assertEqual(result.log["rows_dropped_missing_label"], 1)
+        self.assertEqual(result.frame[cfg.ROW_ID].tolist(), [0, 1])
+
+    def test_non_binary_label_fails(self) -> None:
+        frame = sample_flows()
+        frame.loc[0, cfg.LABEL] = 2
+
+        with self.assertRaisesRegex(ValueError, "binary labels"):
+            clean_data(frame)
+
 
 class EnrichmentTests(unittest.TestCase):
     def test_safe_divide_handles_non_positive_and_missing_denominators(self) -> None:
@@ -290,6 +307,37 @@ class TransformationTests(unittest.TestCase):
             transformed[cfg.PROTOCOL].tolist(),
             ["TCP", "UDP", "ICMP"],
         )
+
+    def test_integer_ips_become_dotted_quads(self) -> None:
+        frame = pd.concat([sample_flows().iloc[[0]]] * 2, ignore_index=True)
+        frame[cfg.SRC_IP] = [3232235777, np.nan]
+        frame[cfg.DST_IP] = [134744072, 3232235778]
+
+        transformed = transform_data(frame)
+
+        self.assertEqual(transformed[cfg.SRC_IP].iloc[0], "192.168.1.1")
+        self.assertTrue(pd.isna(transformed[cfg.SRC_IP].iloc[1]))
+        self.assertEqual(transformed[cfg.DST_IP].iloc[0], "8.8.8.8")
+
+    def test_unknown_and_missing_protocol_stay_missing(self) -> None:
+        frame = pd.concat([sample_flows().iloc[[0]]] * 2, ignore_index=True)
+        frame[cfg.PROTOCOL] = [np.nan, 99]
+
+        transformed = transform_data(frame)
+
+        self.assertTrue(transformed[cfg.PROTOCOL].isna().all())
+
+    def test_non_numeric_protocol_and_ip_are_type_errors(self) -> None:
+        frame = sample_flows()
+        frame[cfg.PROTOCOL] = ["TCP", "UDP"]
+        frame[cfg.SRC_IP] = ["192.168.1.1", "10.0.0.1"]
+
+        with self.assertRaisesRegex(TypeError, "Protocol code must be numeric"):
+            transform_data(frame)
+
+        numeric_protocol = frame.assign(**{cfg.PROTOCOL: [6, 17]})
+        with self.assertRaisesRegex(TypeError, "IPv4 address must be numeric"):
+            transform_data(numeric_protocol)
 
 
 class ArtifactTests(unittest.TestCase):
