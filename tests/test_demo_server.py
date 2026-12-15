@@ -18,28 +18,31 @@ from demo.server import (
     StreamResponse,
     SummaryResponse,
     app,
+    benign_ranges,
     endpoint,
     get_demo_state,
     is_loopback,
     replay_stream,
+    scored_stream,
 )
 from guardian import config as cfg
+from guardian.enrichment import CATEGORICAL_FEATURES, NUMERIC_FEATURES
 
 
 class FakeModel:
-    """Return a fixed malicious probability for any feature matrix."""
+    """Return a fixed malicious probability for every row of a feature matrix."""
 
     def __init__(self, risk: float = 0.1) -> None:
         self.risk = risk
 
-    def predict_proba(self, _frame: object) -> np.ndarray:
-        return np.array([[1.0 - self.risk, self.risk]])
+    def predict_proba(self, frame: pd.DataFrame) -> np.ndarray:
+        return np.tile([1.0 - self.risk, self.risk], (len(frame), 1))
 
 
 class BrokenModel:
     """Fail like a misconfigured model would."""
 
-    def predict_proba(self, _frame: object) -> np.ndarray:
+    def predict_proba(self, _frame: pd.DataFrame) -> np.ndarray:
         raise ValueError("model exploded")
 
 
@@ -76,6 +79,28 @@ def make_state(stream: list[FlowRecord] | None = None) -> DemoState:
             stream_size=len(flows),
             test_malicious=0,
         ),
+    )
+
+
+def enriched_replay_frame() -> pd.DataFrame:
+    """Two complete flows, out of order, with every model column present."""
+    return pd.DataFrame(
+        {
+            **{column: 0.0 for column in NUMERIC_FEATURES},
+            **{column: "x" for column in CATEGORICAL_FEATURES},
+            cfg.ROW_ID: [2, 1],
+            cfg.TIME: pd.to_datetime(["2026-01-01 10:00:01", "2026-01-01 10:00:00"]),
+            cfg.SRC_IP: ["10.0.0.1", "10.0.0.2"],
+            cfg.SRC_PORT: [1000, 2000],
+            cfg.DST_IP: ["10.0.0.3", "10.0.0.4"],
+            cfg.DST_PORT: [80, 443],
+            cfg.PROTOCOL: ["TCP", "UDP"],
+            cfg.BYTES_SENT: [100.0, 200.0],
+            cfg.BYTES_RECEIVED: [50.0, 60.0],
+            cfg.PACKETS: [2.0, 3.0],
+            cfg.DURATION: [0.5, 1.0],
+            cfg.LABEL: [0, 1],
+        }
     )
 
 
@@ -243,6 +268,29 @@ class DemoApiTests(unittest.TestCase):
             [record.protocol for record in records], ["TCP", OTHER_PROTOCOL]
         )
         self.assertEqual([record.predicted for record in records], [0, 1])
+
+    def test_benign_ranges_ignore_malicious_rows(self) -> None:
+        frame = pd.DataFrame({column: [1.0, 2.0, 100.0] for column in EXPLAIN})
+        frame[cfg.LABEL] = [0, 0, 1]
+
+        ranges = benign_ranges(frame)
+
+        low, high = ranges[cfg.DURATION]
+        self.assertGreaterEqual(low, 1.0)
+        self.assertLess(high, 100.0)
+
+    def test_benign_ranges_require_benign_flows(self) -> None:
+        with self.assertRaises(RuntimeError):
+            benign_ranges(pd.DataFrame({cfg.LABEL: [1, 1]}))
+
+    def test_scored_stream_sorts_by_time_and_scores(self) -> None:
+        records = scored_stream(
+            FakeModel(risk=0.7), enriched_replay_frame(), threshold=0.5
+        )
+
+        self.assertEqual([record.id for record in records], [1, 2])
+        self.assertEqual([record.predicted for record in records], [1, 1])
+        self.assertEqual(records[0].risk, 0.7)
 
     def test_is_loopback_accepts_only_local_hosts(self) -> None:
         self.assertTrue(is_loopback("127.0.0.1"))

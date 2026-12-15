@@ -226,6 +226,36 @@ def endpoint(ip: str | float | None, port: int | None) -> str:
     return f"{address}:{'?' if pd.isna(port) else port}"
 
 
+def benign_ranges(train: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """TRAIN benign 1st-99th percentile range for every explained feature."""
+    benign = train[train[cfg.LABEL] == 0]
+    if benign.empty:
+        raise RuntimeError("TRAIN split has no benign flows; rerun the pipeline.")
+    return {
+        column: (
+            float(benign[column].quantile(0.01)),
+            float(benign[column].quantile(0.99)),
+        )
+        for column in EXPLAIN
+    }
+
+
+def scored_stream(
+    model: Any, enriched_test: pd.DataFrame, threshold: float
+) -> list[FlowRecord]:
+    """Score held-out TEST flows in time order and shape them for the feed."""
+    if enriched_test.empty:
+        raise RuntimeError("TEST split is empty; rerun the pipeline.")
+    scored = enriched_test.sort_values([cfg.TIME, cfg.ROW_ID]).copy()
+    scored["risk"] = model.predict_proba(model_frame(scored))[:, 1]
+    stream = replay_stream(scored, threshold)
+    if not stream:
+        raise RuntimeError(
+            "TEST split has no complete flows to replay; rerun the pipeline."
+        )
+    return stream
+
+
 def load_state() -> DemoState:
     """Load the trained model, TRAIN benign ranges, and the TEST replay stream."""
     if not MODEL_PATH.exists() or not METRICS_PATH.exists():
@@ -237,29 +267,9 @@ def load_state() -> DemoState:
     threshold = float(metrics["threshold"])
 
     train = add_flow_features(read_timed_table(cfg.TRAIN_FILE, "splitting"))
-    benign = train[train[cfg.LABEL] == 0]
-    if benign.empty:
-        raise RuntimeError("TRAIN split has no benign flows; rerun the pipeline.")
-    normal_range = {
-        column: (
-            float(benign[column].quantile(0.01)),
-            float(benign[column].quantile(0.99)),
-        )
-        for column in EXPLAIN
-    }
-
     # Held-out TEST flows (never seen in training) replayed in time order.
-    test = read_timed_table(cfg.TEST_FILE, "splitting").sort_values(
-        [cfg.TIME, cfg.ROW_ID]
-    )
-    if test.empty:
-        raise RuntimeError("TEST split is empty; rerun the pipeline.")
-    test["risk"] = model.predict_proba(model_frame(add_flow_features(test)))[:, 1]
-    stream = replay_stream(test, threshold)
-    if not stream:
-        raise RuntimeError(
-            "TEST split has no complete flows to replay; rerun the pipeline."
-        )
+    test = add_flow_features(read_timed_table(cfg.TEST_FILE, "splitting"))
+    stream = scored_stream(model, test, threshold)
     robustness = (
         json.loads(ROBUSTNESS_PATH.read_text(encoding="utf-8"))
         if ROBUSTNESS_PATH.exists()
@@ -276,7 +286,7 @@ def load_state() -> DemoState:
     return DemoState(
         model=model,
         threshold=threshold,
-        normal_range=normal_range,
+        normal_range=benign_ranges(train),
         stream=stream,
         summary=summary,
     )
