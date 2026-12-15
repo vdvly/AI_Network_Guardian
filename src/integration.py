@@ -11,6 +11,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedShuffleSplit
 
 from src import config as cfg
+from src.artifacts import require_artifact
 
 __all__ = ["FeaturePlan", "IntegrationResult", "run_integration", "split_data"]
 
@@ -111,7 +112,11 @@ def run_integration() -> IntegrationResult:
     cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
 
-    frame: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE)
+    frame: pd.DataFrame = pd.read_csv(
+        require_artifact(
+            cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, "transformation"
+        )
+    )
     frame[cfg.TIME] = pd.to_datetime(frame[cfg.TIME])
     plan, column_summary = _feature_plan(frame)
     column_summary.to_csv(cfg.REPORTS / "excluded_columns.csv", index=False)

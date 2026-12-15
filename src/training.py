@@ -48,6 +48,7 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_va
 from sklearn.pipeline import Pipeline
 
 from src import config as cfg
+from src.artifacts import require_artifact
 from src.enrichment import add_flow_features, model_frame
 from src.selection import load_selected_features
 
@@ -242,14 +243,17 @@ def build_model_pipeline(
 
 def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
     """Read the preprocessed matrices and labels written by enrichment."""
-    x_train = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, index_col=cfg.ROW_ID)
-    x_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TEST_FILE, index_col=cfg.ROW_ID)
-    y_train = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, index_col=cfg.ROW_ID)[
-        cfg.LABEL
-    ]
-    y_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TEST_FILE, index_col=cfg.ROW_ID)[
-        cfg.LABEL
-    ]
+
+    def read_split(name: str) -> pd.DataFrame:
+        return pd.read_csv(
+            require_artifact(cfg.DATA_PROCESSED / name, "enrichment"),
+            index_col=cfg.ROW_ID,
+        )
+
+    x_train = read_split(cfg.X_TRAIN_FILE)
+    x_test = read_split(cfg.X_TEST_FILE)
+    y_train = read_split(cfg.Y_TRAIN_FILE)[cfg.LABEL]
+    y_test = read_split(cfg.Y_TEST_FILE)[cfg.LABEL]
     if not (x_train.index.equals(y_train.index) and x_test.index.equals(y_test.index)):
         raise ValueError("Feature matrices and labels are not aligned by row_id")
     return x_train, x_test, y_train.astype(int), y_test.astype(int)
@@ -440,11 +444,16 @@ def run_training() -> TrainingResult:
     _plot_importance(importance)
 
     # Chain preprocessing, column selection, and classifier; check raw flows reproduce scores.
-    preprocessor = joblib.load(cfg.MODELS / cfg.PREPROCESSOR_FILE)
+    preprocessor = joblib.load(
+        require_artifact(cfg.MODELS / cfg.PREPROCESSOR_FILE, "enrichment")
+    )
     guardian = build_model_pipeline(preprocessor, keep_columns, classifier)
     # The column filter only needs to learn the matrix width; the other steps are already fitted.
     guardian.named_steps["select"].fit(x_train.to_numpy())
-    raw_test = pd.read_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE, parse_dates=[cfg.TIME])
+    raw_test = pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / cfg.TEST_FILE, "integration"),
+        parse_dates=[cfg.TIME],
+    )
     end_to_end = guardian.predict_proba(model_frame(add_flow_features(raw_test)))[:, 1]
     if not np.allclose(end_to_end, risk):
         raise ValueError("Raw-flow pipeline does not reproduce the matrix predictions")

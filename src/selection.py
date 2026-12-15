@@ -27,6 +27,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from src import config as cfg
+from src.artifacts import load_json_artifact, require_artifact
 
 __all__ = [
     "SelectionResult",
@@ -46,9 +47,15 @@ _SELECTED_FEATURES_FILE = "selected_features.json"
 
 def load_selected_features() -> list[str]:
     """Read the encoded feature names kept by the selection stage."""
-    path = cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    return [str(name) for name in payload["selected"]]
+    payload = load_json_artifact(
+        cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE, "selection"
+    )
+    selected = payload.get("selected")
+    if not isinstance(selected, list):
+        raise TypeError(
+            f"{_SELECTED_FEATURES_FILE} is malformed; rerun the selection stage"
+        )
+    return [str(name) for name in selected]
 
 
 @dataclass
@@ -254,10 +261,14 @@ def _rounded(value: object) -> float | None:
 def run_selection() -> SelectionResult:
     """Select features from the TRAIN matrix and save the decision and report."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    features = pd.read_csv(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, index_col=cfg.ROW_ID)
-    target = pd.read_csv(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, index_col=cfg.ROW_ID)[
-        cfg.LABEL
-    ]
+    features = pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, "enrichment"),
+        index_col=cfg.ROW_ID,
+    )
+    target = pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, "enrichment"),
+        index_col=cfg.ROW_ID,
+    )[cfg.LABEL]
     target = target.astype(int)
 
     information = pd.Series(

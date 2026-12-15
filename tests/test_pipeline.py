@@ -1,12 +1,15 @@
 """Focused tests for data validation and derived-flow calculations."""
 
 import ipaddress
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from src import config as cfg
+from src.artifacts import load_json_artifact, require_artifact
 from src.cleaning import clean_data
 from src.enrichment import (
     CATEGORICAL_FEATURES,
@@ -265,6 +268,27 @@ class TransformationTests(unittest.TestCase):
             transformed[cfg.PROTOCOL].tolist(),
             ["TCP", "UDP", "ICMP"],
         )
+
+
+class ArtifactTests(unittest.TestCase):
+    def test_require_artifact_names_the_producing_stage(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "X_train.csv"
+
+            with self.assertRaisesRegex(RuntimeError, "run the enrichment stage"):
+                require_artifact(missing, "enrichment")
+
+    def test_load_json_artifact_rejects_malformed_payloads(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "selected_features.json"
+
+            path.write_text("{not json", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "malformed"):
+                load_json_artifact(path, "selection")
+
+            path.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(TypeError, "malformed"):
+                load_json_artifact(path, "selection")
 
 
 if __name__ == "__main__":

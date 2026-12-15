@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from src import config as cfg
+from src.artifacts import require_artifact
 
 __all__ = ["TransformationResult", "run_transformation", "transform_data"]
 
@@ -82,7 +83,9 @@ class TransformationResult:
 
 def run_transformation() -> TransformationResult:
     """Read cleaned data, report a consistency check, and save transformed data."""
-    source_path = cfg.DATA_PROCESSED / cfg.FLOWS_CLEAN_FILE
+    source_path = require_artifact(
+        cfg.DATA_PROCESSED / cfg.FLOWS_CLEAN_FILE, "cleaning"
+    )
     frame: pd.DataFrame = pd.read_csv(source_path)
     transformed = transform_data(frame)
 

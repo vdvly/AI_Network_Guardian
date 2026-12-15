@@ -36,6 +36,7 @@ from sklearn.metrics import (
 )
 
 from src import config as cfg
+from src.artifacts import load_json_artifact, require_artifact
 from src.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
@@ -167,7 +168,10 @@ def fit_and_score(
 
 def _read_split(name: str) -> pd.DataFrame:
     """Read a split table written by integration with parsed timestamps."""
-    return pd.read_csv(cfg.DATA_PROCESSED / name, parse_dates=[cfg.TIME])
+    return pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / name, "integration"),
+        parse_dates=[cfg.TIME],
+    )
 
 
 def _add_rows(
@@ -233,9 +237,7 @@ def _plot(table: pd.DataFrame) -> None:
 def run_robustness() -> RobustnessResult:
     """Run every robustness scenario and save the comparison table and details."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    metrics = json.loads(
-        (cfg.REPORTS / cfg.MODEL_METRICS_FILE).read_text(encoding="utf-8")
-    )
+    metrics = load_json_artifact(cfg.REPORTS / cfg.MODEL_METRICS_FILE, "training")
     model_name = str(metrics["selected_model"])
     threshold = float(metrics["threshold"])
 
@@ -244,7 +246,7 @@ def run_robustness() -> RobustnessResult:
     rows: list[dict[str, Any]] = []
 
     # 1. The exported model on the stratified split, as reported by training.
-    guardian = joblib.load(cfg.MODELS / cfg.MODEL_FILE)
+    guardian = joblib.load(require_artifact(cfg.MODELS / cfg.MODEL_FILE, "training"))
     risk = guardian.predict_proba(model_frame(add_flow_features(test)))[:, 1]
     _add_rows(
         rows,
@@ -290,7 +292,10 @@ def run_robustness() -> RobustnessResult:
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
     # The later period contains no attacks, so only false alarms can be measured.
     flows = pd.read_csv(
-        cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, parse_dates=[cfg.TIME]
+        require_artifact(
+            cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, "transformation"
+        ),
+        parse_dates=[cfg.TIME],
     )
     time_train, time_test = split_data(flows, strategy="time")
     time_risk = fit_and_score(time_train, time_test, model_name)

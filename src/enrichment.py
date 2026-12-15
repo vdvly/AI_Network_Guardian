@@ -19,6 +19,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 from src import config as cfg
+from src.artifacts import require_artifact
 
 __all__ = [
     "CATEGORICAL_FEATURES",
@@ -496,8 +497,12 @@ def run_enrichment() -> EnrichmentResult:
     cfg.MODELS.mkdir(parents=True, exist_ok=True)
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
 
-    train: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE)
-    test: pd.DataFrame = pd.read_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE)
+    train: pd.DataFrame = pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, "integration")
+    )
+    test: pd.DataFrame = pd.read_csv(
+        require_artifact(cfg.DATA_PROCESSED / cfg.TEST_FILE, "integration")
+    )
     train[cfg.TIME] = pd.to_datetime(train[cfg.TIME])
     test[cfg.TIME] = pd.to_datetime(test[cfg.TIME])
     train_enriched = add_flow_features(train)
