@@ -261,16 +261,16 @@ source .venv/bin/activate
 ### 2. Install dependencies
 
 ```bash
-python -m pip install -e .
-```
-
-This installs the runtime dependencies and the project itself in editable
-mode, so notebooks and scripts can import `guardian` from any directory. For
-an exact, reproducible environment, install the pinned closure first:
-
-```bash
 python -m pip install -r requirements.lock
+python -m pip install -e . --no-deps
 ```
+
+The lock file pins the full dependency closure, so two machines resolve the
+same versions; `requirements.txt` holds the direct pins and is what the package
+metadata reads. Installing the project in editable mode with `--no-deps` then
+makes `guardian` importable from any directory without re-resolving versions.
+CI installs exactly this way. If you prefer pip to resolve the runtime
+dependencies itself, `python -m pip install -e .` on its own is enough.
 
 ### 3. Provide the raw capture
 
@@ -304,25 +304,36 @@ cells from top to bottom. The runner is the recommended path when you need a
 repeatable, headless execution. Notebooks are committed without stored outputs;
 run the cells locally to generate them.
 
-Run the test suite with:
+Run the test suite (47 tests) with:
 
 ```bash
 python -m unittest discover -s tests
+```
+
+For the coverage gate CI enforces (50% of `guardian/`):
+
+```bash
+python -m coverage run --source=guardian -m unittest discover -s tests
+python -m coverage report --fail-under=50
 ```
 
 For type checking and linting, install the development dependencies and run
 Pyright and Ruff:
 
 ```bash
-python -m pip install -e .
 python -m pip install -r requirements-dev.txt
 pyright
 ruff check .
 ruff format --check .
 ```
 
-Pyright is configured to check against Python 3.14, matching the development
-interpreter; the pipeline's runtime minimum is Python 3.12.
+Pyright is configured in strict mode against Python 3.14, matching the
+development interpreter; the pipeline's runtime minimum is Python 3.12. Some
+remaining diagnostics come from third-party stubs rather than this code.
+
+[`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs the tests on
+Python 3.12 and 3.14, and the coverage and lint gates on 3.14, for every push
+and pull request.
 
 ### 5. Start the live demo
 
@@ -333,9 +344,9 @@ python -m demo.server
 This opens `http://127.0.0.1:8000/` in your browser (use `--port` to change the
 port, `--no-browser` to skip opening it). The API is unauthenticated, so binding
 it beyond loopback with `--host` is refused unless you also pass
-`--allow-remote`. The server runs on FastAPI and uvicorn from
-`requirements.txt` and needs no internet connection. Interactive API docs are available at
-`http://127.0.0.1:8000/docs`. The dashboard has three tabs:
+`--allow-remote`. The server runs on FastAPI and uvicorn from the pinned
+requirements and needs no internet connection. Interactive API docs are
+available at `http://127.0.0.1:8000/docs`. The dashboard has three tabs:
 
 - **Live monitor:** replays the 2,001 held-out TEST flows in time order through
   the model, showing a traffic feed, threat alerts, live accuracy against the
@@ -353,12 +364,15 @@ it beyond loopback with `--host` is refused unless you also pass
 
 ```text
 .
+├── .github/workflows/checks.yml  # CI: tests, coverage gate, lint
 ├── data/
 │   ├── raw/                 # Source network-traffic capture
 │   └── processed/           # Cleaned, split, and model-ready tables
 ├── demo/
 │   ├── server.py            # FastAPI live demo server
 │   └── index.html           # Dashboard page
+├── docs/
+│   └── PRESENTATION.md      # Presentation-ready walkthrough
 ├── models/                  # Train-fitted preprocessor and classifier
 ├── notebooks/               # Ordered pipeline stages (01-07)
 ├── plots/                   # Persisted figures from the runner
@@ -366,20 +380,25 @@ it beyond loopback with `--host` is refused unless you also pass
 ├── scripts/
 │   └── run_pipeline.py      # Headless pipeline entry point
 ├── guardian/                # The importable library
-│   ├── artifacts.py         # Stage artifact contract checks
+│   ├── artifacts.py         # Stage artifact contract checks and atomic writes
 │   ├── cleaning.py          # Schema validation and cleaning reports
 │   ├── config.py            # Shared paths, schema, and split settings
 │   ├── enrichment.py        # Derived features and train-only preprocessing
-│   ├── splitting.py       # Train/test split and feature plan
 │   ├── robustness.py        # Shortcut baselines, ablations, chronological split
 │   ├── selection.py         # Variance/duplicate filters, forest vs correlation, RFECV
+│   ├── splitting.py         # Train/test split and feature plan
 │   ├── training.py          # Ten candidates, threshold choice, evaluation, export
 │   └── transformation.py    # Canonical datetime, protocol, port, and IP values
 ├── tests/
 │   ├── test_demo_server.py  # Demo API contract tests
-│   └── test_pipeline.py     # Cleaning, encoding, selection, training, robustness tests
+│   └── test_pipeline.py     # Cleaning, encoding, splitting, selection, training,
+│                            # robustness, composition, and runner tests
 ├── pyproject.toml           # Package metadata and editable install
-├── requirements.txt
+├── pyrightconfig.json       # Strict type-check configuration
+├── requirements.txt         # Direct runtime pins
+├── requirements.lock        # Full pinned dependency closure
+├── requirements-dev.txt     # Test, lint, and type-check tools
+├── scorecard.png            # Code-health scorecard
 └── README.md
 ```
 
@@ -446,6 +465,25 @@ Before using a generated dataset in an experiment:
 6. load the preprocessor from `models/preprocessor.joblib` rather than fitting
    a second preprocessor on combined train/test data.
 
+## Code health
+
+The repository is scanned with [desloppify](https://github.com/peteromallet/desloppify),
+which combines mechanical checks (dead code, duplication, security, test
+health) with a reviewed assessment of design and API quality:
+
+<img src="scorecard.png" width="100%" alt="Scorecard: overall 88.0, objective 97.4, strict 86.4, verified 97.4 out of 100">
+
+| Measure | Score | What it covers |
+| --- | ---: | --- |
+| Overall | 88.0 | All checks, lenient on accepted debt |
+| Strict | 86.4 | Same, with accepted debt counted as open |
+| Objective | 97.4 | Mechanical checks only |
+| Verified | 97.4 | Findings confirmed fixed by a rescan |
+
+The supporting gates run on every push: 47 tests on Python 3.12 and 3.14, a
+50% coverage floor over `guardian/`, and Ruff lint and format checks. Pyright
+runs locally in strict mode.
+
 ## Limitations
 
 - The capture is small (about 22 hours) and very cleanly separable; the
@@ -458,7 +496,7 @@ Before using a generated dataset in an experiment:
 - The preprocessor is an experiment artifact, not a production model registry
   entry.
 - Results depend on the supplied capture and the versions installed from
-  `requirements.txt`.
+  `requirements.lock`.
 
 ## License
 

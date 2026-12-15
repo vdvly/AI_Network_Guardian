@@ -648,7 +648,7 @@ separable; real traffic will be noisier.
 | Language | Python 3.12+ |
 | Data | pandas, NumPy |
 | Machine learning | scikit-learn |
-| Visualization | matplotlib, seaborn |
+| Visualization | matplotlib |
 | Persistence | joblib, CSV, JSON |
 | Interactive entry points | Jupyter notebooks |
 | Demo | FastAPI, uvicorn, HTML dashboard |
