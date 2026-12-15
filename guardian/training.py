@@ -47,7 +47,12 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_va
 from sklearn.pipeline import Pipeline
 
 from guardian import config as cfg
-from guardian.artifacts import read_matrix, read_timed_table, require_artifact
+from guardian.artifacts import (
+    read_matrix,
+    read_timed_table,
+    require_artifact,
+    write_json_atomic,
+)
 from guardian.enrichment import add_flow_features, model_frame
 from guardian.selection import load_selected_features
 
@@ -495,10 +500,7 @@ def run_training() -> TrainingResult:
             for feature, value in importance.head(12).items()
         ],
     }
-    (cfg.REPORTS / cfg.MODEL_METRICS_FILE).write_text(
-        json.dumps(metrics, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(cfg.REPORTS / cfg.MODEL_METRICS_FILE, metrics)
     print(f"Threshold {threshold:.4f}; TEST scores:")
     print(json.dumps(metrics["test"], indent=2))
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ipaddress
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isnan
@@ -19,7 +18,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 from guardian import config as cfg
-from guardian.artifacts import require_artifact
+from guardian.artifacts import require_artifact, write_json_atomic
 
 __all__ = [
     "CATEGORICAL_FEATURES",
@@ -580,10 +579,7 @@ def run_enrichment() -> EnrichmentResult:
         "categorical": categorical_features,
         "log1p": log_features,
     }
-    (cfg.DATA_PROCESSED / "feature_names.json").write_text(
-        json.dumps(feature_metadata, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(cfg.DATA_PROCESSED / "feature_names.json", feature_metadata)
 
     return EnrichmentResult(
         train_enriched=train_enriched,

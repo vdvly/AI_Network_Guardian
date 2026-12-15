@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -27,7 +26,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from guardian import config as cfg
-from guardian.artifacts import load_json_artifact, read_matrix
+from guardian.artifacts import load_json_artifact, read_matrix, write_json_atomic
 
 __all__ = [
     "SelectionResult",
@@ -378,22 +377,19 @@ def run_selection() -> SelectionResult:
     _plot(report, cv_scores, len(selected))
     _plot_correlation_vs_forest(report)
 
-    (cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE).write_text(
-        json.dumps(
-            {
-                "selected": selected,
-                "dropped_constant": constants,
-                "dropped_duplicate": duplicates,
-                "method": (
-                    "variance filter -> correlation filter (|r| >= "
-                    f"{DUPLICATE_CORRELATION}) -> label correlation vs mutual information vs "
-                    "random-forest importance -> RFECV with class-weighted random forest, "
-                    f"{cfg.CV_FOLDS}-fold average precision, one-standard-error rule, TRAIN only"
-                ),
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
+    write_json_atomic(
+        cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE,
+        {
+            "selected": selected,
+            "dropped_constant": constants,
+            "dropped_duplicate": duplicates,
+            "method": (
+                "variance filter -> correlation filter (|r| >= "
+                f"{DUPLICATE_CORRELATION}) -> label correlation vs mutual information vs "
+                "random-forest importance -> RFECV with class-weighted random forest, "
+                f"{cfg.CV_FOLDS}-fold average precision, one-standard-error rule, TRAIN only"
+            ),
+        },
     )
     print(f"Selected {len(selected)} of {features.shape[1]} features: {selected}")
     return SelectionResult(selected=selected, report=report, cv_scores=cv_scores)

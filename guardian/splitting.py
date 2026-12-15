@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -11,7 +10,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedShuffleSplit
 
 from guardian import config as cfg
-from guardian.artifacts import read_timed_table
+from guardian.artifacts import read_timed_table, write_json_atomic
 
 __all__ = ["FeaturePlan", "SplitResult", "run_splitting", "split_data"]
 
@@ -159,10 +158,7 @@ def run_splitting() -> SplitResult:
     # Persist split tables and the plan that explains how columns were assigned.
     train.to_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, index=False)
     test.to_csv(cfg.DATA_PROCESSED / cfg.TEST_FILE, index=False)
-    (cfg.DATA_PROCESSED / "feature_plan.json").write_text(
-        json.dumps(complete_plan, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(cfg.DATA_PROCESSED / "feature_plan.json", complete_plan)
 
     print(f"train {train.shape} test {test.shape} twins {overlap_count}")
     reports: dict[str, object] = {

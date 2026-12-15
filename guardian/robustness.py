@@ -17,7 +17,6 @@ every scenario differs from the final model only in the columns it changes.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -35,7 +34,12 @@ from sklearn.metrics import (
 )
 
 from guardian import config as cfg
-from guardian.artifacts import load_json_artifact, read_timed_table, require_artifact
+from guardian.artifacts import (
+    load_json_artifact,
+    read_timed_table,
+    require_artifact,
+    write_json_atomic,
+)
 from guardian.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
@@ -343,9 +347,6 @@ def run_robustness() -> RobustnessResult:
         },
         "scenarios": table.round(5).replace({np.nan: None}).to_dict(orient="records"),
     }
-    (cfg.REPORTS / cfg.ROBUSTNESS_FILE).write_text(
-        json.dumps(details, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(cfg.REPORTS / cfg.ROBUSTNESS_FILE, details)
     print(table.round(4).to_string(index=False))
     return RobustnessResult(table=table, details=details)

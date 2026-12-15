@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from guardian import config as cfg
+from guardian.artifacts import write_json_atomic
 from guardian.cleaning import run_cleaning
 from guardian.enrichment import run_enrichment
 from guardian.robustness import run_robustness
@@ -30,10 +31,7 @@ def _timestamp() -> str:
 
 def write_manifest(manifest: dict[str, object]) -> None:
     """Persist the manifest so an interrupted run never looks successful."""
-    MANIFEST_PATH.write_text(
-        json.dumps(manifest, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    write_json_atomic(MANIFEST_PATH, manifest)
 
 
 def save_figures(graph_number: int) -> int:

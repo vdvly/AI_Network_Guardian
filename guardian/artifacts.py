@@ -15,6 +15,8 @@ __all__ = [
     "read_matrix",
     "read_timed_table",
     "require_artifact",
+    "write_json_atomic",
+    "write_text_atomic",
 ]
 
 
@@ -37,6 +39,23 @@ def load_json_artifact(path: Path, producer: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise TypeError(f"{path.name} is malformed; rerun the {producer} stage")
     return payload
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    """Write text through a temporary sibling, then rename it into place.
+
+    A crash mid-write leaves the previous artifact intact instead of a
+    truncated file.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(path)
+
+
+def write_json_atomic(path: Path, payload: object) -> None:
+    """Serialize ``payload`` as indented JSON and write it atomically."""
+    write_text_atomic(path, json.dumps(payload, indent=2))
 
 
 def read_timed_table(name: str, producer: str) -> pd.DataFrame:

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from guardian import config as cfg
+from guardian.artifacts import write_json_atomic
 
 __all__ = ["CleaningResult", "clean_data", "run_cleaning"]
 
@@ -214,8 +214,5 @@ def run_cleaning() -> CleaningResult:
     plt.title("Class distribution after cleaning")
 
     # Keep a machine-readable record of row and cell changes.
-    (cfg.REPORTS / "cleaning_log.json").write_text(
-        json.dumps(result.log, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(cfg.REPORTS / "cleaning_log.json", result.log)
     return result
