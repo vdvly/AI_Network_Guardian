@@ -98,14 +98,18 @@ def duplicate_features(
     return dropped
 
 
+def _one_standard_error_floor(cv_scores: pd.DataFrame, folds: int) -> float:
+    """Best mean score minus one standard error of the best candidate."""
+    best = cv_scores.loc[cv_scores["mean_average_precision"].idxmax()]
+    return float(best["mean_average_precision"]) - float(
+        best["std_average_precision"]
+    ) / np.sqrt(folds)
+
+
 def one_standard_error_size(cv_scores: pd.DataFrame, folds: int) -> int:
     """Smallest feature count whose mean score is within one standard error of the best."""
-    best = cv_scores.loc[cv_scores["mean_average_precision"].idxmax()]
-    tolerance = float(best["std_average_precision"]) / np.sqrt(folds)
-    good_enough = cv_scores[
-        cv_scores["mean_average_precision"]
-        >= float(best["mean_average_precision"]) - tolerance
-    ]
+    floor = _one_standard_error_floor(cv_scores, folds)
+    good_enough = cv_scores[cv_scores["mean_average_precision"] >= floor]
     return int(good_enough["features"].min())
 
 
@@ -179,12 +183,8 @@ def _plot(report: pd.DataFrame, cv_scores: pd.DataFrame, chosen: int) -> None:
         color="#2b6cb0",
         capsize=2,
     )
-    best = cv_scores.loc[cv_scores["mean_average_precision"].idxmax()]
     right.axhline(
-        float(
-            best["mean_average_precision"]
-            - best["std_average_precision"] / np.sqrt(cfg.CV_FOLDS)
-        ),
+        _one_standard_error_floor(cv_scores, cfg.CV_FOLDS),
         color="#a0aec0",
         linestyle=":",
         label="best score - 1 standard error",
