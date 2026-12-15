@@ -34,6 +34,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
 from guardian import config as cfg
+from guardian.artifacts import read_timed_table
 from guardian.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
@@ -235,9 +236,7 @@ def load_state() -> DemoState:
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     threshold = float(metrics["threshold"])
 
-    train = add_flow_features(
-        pd.read_csv(cfg.DATA_PROCESSED / cfg.TRAIN_FILE, parse_dates=[cfg.TIME])
-    )
+    train = add_flow_features(read_timed_table(cfg.TRAIN_FILE, "integration"))
     benign = train[train[cfg.LABEL] == 0]
     if benign.empty:
         raise RuntimeError("TRAIN split has no benign flows; rerun the pipeline.")
@@ -250,9 +249,9 @@ def load_state() -> DemoState:
     }
 
     # Held-out TEST flows (never seen in training) replayed in time order.
-    test = pd.read_csv(
-        cfg.DATA_PROCESSED / cfg.TEST_FILE, parse_dates=[cfg.TIME]
-    ).sort_values([cfg.TIME, cfg.ROW_ID])
+    test = read_timed_table(cfg.TEST_FILE, "integration").sort_values(
+        [cfg.TIME, cfg.ROW_ID]
+    )
     if test.empty:
         raise RuntimeError("TEST split is empty; rerun the pipeline.")
     test["risk"] = model.predict_proba(model_frame(add_flow_features(test)))[:, 1]

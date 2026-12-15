@@ -35,7 +35,7 @@ from sklearn.metrics import (
 )
 
 from guardian import config as cfg
-from guardian.artifacts import load_json_artifact, require_artifact
+from guardian.artifacts import load_json_artifact, read_timed_table, require_artifact
 from guardian.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
@@ -172,10 +172,7 @@ def fit_and_score(
 
 def _read_split(name: str) -> pd.DataFrame:
     """Read a split table written by integration with parsed timestamps."""
-    return pd.read_csv(
-        require_artifact(cfg.DATA_PROCESSED / name, "integration"),
-        parse_dates=[cfg.TIME],
-    )
+    return read_timed_table(name, "integration")
 
 
 def _add_rows(
@@ -300,12 +297,7 @@ def run_robustness() -> RobustnessResult:
 
     # 4. Same model type, trained on earlier traffic and tested on later traffic.
     # The later period contains no attacks, so only false alarms can be measured.
-    flows = pd.read_csv(
-        require_artifact(
-            cfg.DATA_PROCESSED / cfg.FLOWS_TRANSFORMED_FILE, "transformation"
-        ),
-        parse_dates=[cfg.TIME],
-    )
+    flows = read_timed_table(cfg.FLOWS_TRANSFORMED_FILE, "transformation")
     time_train, time_test = split_data(flows, strategy="time")
     time_risk = fit_and_score(time_train, time_test, model_name, selected)
     _add_rows(

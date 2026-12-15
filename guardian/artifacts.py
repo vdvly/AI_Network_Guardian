@@ -1,10 +1,21 @@
-"""Explicit checks for artifacts passed between pipeline stages."""
+"""Explicit checks and read conventions for artifacts passed between stages."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any
+
+import pandas as pd
+
+from guardian import config as cfg
+
+__all__ = [
+    "load_json_artifact",
+    "read_matrix",
+    "read_timed_table",
+    "require_artifact",
+]
 
 
 def require_artifact(path: Path, producer: str) -> Path:
@@ -26,3 +37,15 @@ def load_json_artifact(path: Path, producer: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise TypeError(f"{path.name} is malformed; rerun the {producer} stage")
     return payload
+
+
+def read_timed_table(name: str, producer: str) -> pd.DataFrame:
+    """Read a CSV artifact that carries flow timestamps, parsing them."""
+    path = require_artifact(cfg.DATA_PROCESSED / name, producer)
+    return pd.read_csv(path, parse_dates=[cfg.TIME])
+
+
+def read_matrix(name: str) -> pd.DataFrame:
+    """Read a row_id-indexed matrix written by enrichment."""
+    path = require_artifact(cfg.DATA_PROCESSED / name, "enrichment")
+    return pd.read_csv(path, index_col=cfg.ROW_ID)

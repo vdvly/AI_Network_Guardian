@@ -27,7 +27,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
 from guardian import config as cfg
-from guardian.artifacts import load_json_artifact, require_artifact
+from guardian.artifacts import load_json_artifact, read_matrix
 
 __all__ = [
     "SelectionResult",
@@ -278,14 +278,8 @@ def _rounded(value: object) -> float | None:
 def run_selection() -> SelectionResult:
     """Select features from the TRAIN matrix and save the decision and report."""
     cfg.REPORTS.mkdir(parents=True, exist_ok=True)
-    features = pd.read_csv(
-        require_artifact(cfg.DATA_PROCESSED / cfg.X_TRAIN_FILE, "enrichment"),
-        index_col=cfg.ROW_ID,
-    )
-    target = pd.read_csv(
-        require_artifact(cfg.DATA_PROCESSED / cfg.Y_TRAIN_FILE, "enrichment"),
-        index_col=cfg.ROW_ID,
-    )[cfg.LABEL]
+    features = read_matrix(cfg.X_TRAIN_FILE)
+    target = read_matrix(cfg.Y_TRAIN_FILE)[cfg.LABEL]
     target = target.astype(int)
 
     information = pd.Series(
