@@ -7,7 +7,7 @@ name = "ai-network-guardian"
 version = "0.1.0"
 description = "Leakage-safe intrusion detection on network flows"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dynamic = ["dependencies"]
 
 [tool.setuptools]

@@ -8,7 +8,7 @@ Clean raw traffic captures, derive useful flow features, train a classifier that
 separates benign from malicious flows, and watch it work in a live dashboard.
 
 <p>
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10 or newer">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12 or newer">
   <img src="https://img.shields.io/badge/Notebooks-7-F37626?logo=jupyter&logoColor=white" alt="Seven Jupyter notebooks">
   <img src="https://img.shields.io/badge/Status-reproducible-2ea44f" alt="Reproducible pipeline">
 </p>
@@ -242,7 +242,7 @@ The model uses the subset kept by feature selection
 
 ### 1. Create an environment
 
-Python 3.10 or newer is required.
+Python 3.12 or newer is required (the pinned scientific stack needs it).
 
 ```bash
 python -m venv .venv
@@ -317,7 +317,7 @@ ruff format --check .
 ```
 
 Pyright is configured to check against Python 3.14, matching the development
-interpreter; the pipeline's runtime minimum remains Python 3.10.
+interpreter; the pipeline's runtime minimum is Python 3.12.
 
 ### 5. Start the live demo
 

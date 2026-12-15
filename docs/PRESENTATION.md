@@ -645,7 +645,7 @@ separable; real traffic will be noisier.
 
 | Layer | Tools |
 | --- | --- |
-| Language | Python 3.10+ |
+| Language | Python 3.12+ |
 | Data | pandas, NumPy |
 | Machine learning | scikit-learn |
 | Visualization | matplotlib, seaborn |
