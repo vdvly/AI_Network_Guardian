@@ -205,13 +205,14 @@ def run_cleaning() -> CleaningResult:
     result.outliers.to_csv(cfg.REPORTS / "outlier_summary.csv", index=False)
 
     import matplotlib.pyplot as plt
-    import seaborn as sns
 
-    sns.set_theme(style="whitegrid")
-    _, axis = plt.subplots()
     # The class-count chart makes label imbalance visible after cleaning.
-    sns.countplot(x=cfg.LABEL, data=result.frame, ax=axis)
-    plt.title("Class distribution after cleaning")
+    counts = result.frame[cfg.LABEL].value_counts().sort_index()
+    _, axis = plt.subplots()
+    axis.bar([str(label) for label in counts.index], counts.to_numpy())
+    axis.set_xlabel(cfg.LABEL)
+    axis.set_ylabel("flows")
+    axis.set_title("Class distribution after cleaning")
 
     # Keep a machine-readable record of row and cell changes.
     write_json_atomic(cfg.REPORTS / "cleaning_log.json", result.log)

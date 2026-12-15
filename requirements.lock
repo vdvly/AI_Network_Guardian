@@ -31,9 +31,7 @@ joblib==1.6.0
 kiwisolver==1.5.1
     # via matplotlib
 matplotlib==3.11.2
-    # via
-    #   -r requirements.txt
-    #   seaborn
+    # via -r requirements.txt
 narwhals==2.31.0
     # via scikit-learn
 numpy==2.5.5
@@ -44,19 +42,18 @@ numpy==2.5.5
     #   pandas
     #   scikit-learn
     #   scipy
-    #   seaborn
 opentelemetry-api==1.46.1
     # via fastapi
 packaging==26.4
     # via matplotlib
 pandas==3.1.2
-    # via
-    #   -r requirements.txt
-    #   seaborn
+    # via -r requirements.txt
 pillow==13.0.0
     # via matplotlib
 pydantic==2.14.4
-    # via fastapi
+    # via
+    #   -r requirements.txt
+    #   fastapi
 pydantic-core==2.50.5
     # via pydantic
 pyparsing==3.3.3
@@ -69,10 +66,10 @@ scikit-learn==1.10.0
     # via -r requirements.txt
 scipy==1.18.1
     # via scikit-learn
-seaborn==0.13.2
-    # via -r requirements.txt
 starlette==1.10.0
-    # via fastapi
+    # via
+    #   -r requirements.txt
+    #   fastapi
 threadpoolctl==3.8.0
     # via scikit-learn
 typing-extensions==4.16.0

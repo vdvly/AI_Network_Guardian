@@ -265,7 +265,12 @@ python -m pip install -e .
 ```
 
 This installs the runtime dependencies and the project itself in editable
-mode, so notebooks and scripts can import `guardian` from any directory.
+mode, so notebooks and scripts can import `guardian` from any directory. For
+an exact, reproducible environment, install the pinned closure first:
+
+```bash
+python -m pip install -r requirements.lock
+```
 
 ### 3. Provide the raw capture
 
