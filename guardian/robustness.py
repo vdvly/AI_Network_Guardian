@@ -35,9 +35,9 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from src import config as cfg
-from src.artifacts import load_json_artifact, require_artifact
-from src.enrichment import (
+from guardian import config as cfg
+from guardian.artifacts import load_json_artifact, require_artifact
+from guardian.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
     PORT_FEATURES,
@@ -48,9 +48,9 @@ from src.enrichment import (
     encoded_column_owners,
     model_frame,
 )
-from src.integration import split_data
-from src.selection import load_selected_features
-from src.training import build_model_pipeline, candidate_models
+from guardian.integration import split_data
+from guardian.selection import load_selected_features
+from guardian.training import build_model_pipeline, candidate_models
 
 __all__ = [
     "RobustnessResult",

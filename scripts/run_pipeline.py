@@ -10,14 +10,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from src import config as cfg
-from src.cleaning import run_cleaning
-from src.enrichment import run_enrichment
-from src.integration import run_integration
-from src.robustness import run_robustness
-from src.selection import run_selection
-from src.training import run_training
-from src.transformation import run_transformation
+from guardian import config as cfg
+from guardian.cleaning import run_cleaning
+from guardian.enrichment import run_enrichment
+from guardian.integration import run_integration
+from guardian.robustness import run_robustness
+from guardian.selection import run_selection
+from guardian.training import run_training
+from guardian.transformation import run_transformation
 
 BUILD = cfg.ROOT / "build"
 

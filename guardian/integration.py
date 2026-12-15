@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedShuffleSplit
 
-from src import config as cfg
-from src.artifacts import require_artifact
+from guardian import config as cfg
+from guardian.artifacts import require_artifact
 
 __all__ = ["FeaturePlan", "IntegrationResult", "run_integration", "split_data"]
 

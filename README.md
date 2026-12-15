@@ -72,7 +72,7 @@ target explicit:
 ## Pipeline stages
 
 Run the stages in this order. The notebooks are interactive entry points for
-the same reusable functions in `src/`; `scripts/run_pipeline.py` calls those
+the same reusable functions in `guardian/`; `scripts/run_pipeline.py` calls those
 functions directly and captures generated plots.
 
 | Stage | Notebook | What it does | Main outputs |
@@ -85,7 +85,7 @@ functions directly and captures generated plots.
 | 6. Model training | [`06_model_training.ipynb`](notebooks/06_model_training.ipynb) | Compares ten candidates by average precision with 5-fold CV on TRAIN, chooses a precision-first threshold, evaluates once on TEST, and exports the model. | `guardian_model.joblib`, `model_metrics.json`, `model_comparison.csv` |
 | 7. Robustness | [`07_robustness_evaluation.ipynb`](notebooks/07_robustness_evaluation.ipynb) | Compares the model with one-line port and time rules, retrains it without port features or with time features, and on a chronological split. | `robustness.csv`, `robustness.json` |
 
-The per-flow feature code in [`src/enrichment.py`](src/enrichment.py)
+The per-flow feature code in [`guardian/enrichment.py`](guardian/enrichment.py)
 (`add_flow_features` and `model_frame`) is shared by enrichment, training, and
 the demo, so live predictions are computed exactly like the training data.
 
@@ -265,7 +265,7 @@ python -m pip install -e .
 ```
 
 This installs the runtime dependencies and the project itself in editable
-mode, so notebooks and scripts can import `src` from any directory.
+mode, so notebooks and scripts can import `guardian` from any directory.
 
 ### 3. Provide the raw capture
 
@@ -358,7 +358,8 @@ it beyond loopback with `--host` is refused unless you also pass
 ├── reports/                 # Cleaning, exclusion, outlier, and feature reports
 ├── scripts/
 │   └── run_pipeline.py      # Headless pipeline entry point
-├── src/
+├── guardian/                # The importable library
+│   ├── artifacts.py         # Stage artifact contract checks
 │   ├── cleaning.py          # Schema validation and cleaning reports
 │   ├── config.py            # Shared paths, schema, and split settings
 │   ├── enrichment.py        # Derived features and train-only preprocessing
@@ -410,7 +411,7 @@ it beyond loopback with `--host` is refused unless you also pass
 
 ## Configuration
 
-Shared settings live in [`src/config.py`](src/config.py):
+Shared settings live in [`guardian/config.py`](guardian/config.py):
 
 - `RANDOM_STATE = 42`
 - `TEST_SIZE = 0.20`

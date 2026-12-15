@@ -26,8 +26,8 @@ from sklearn.feature_selection import RFE, RFECV, VarianceThreshold, mutual_info
 from sklearn.inspection import permutation_importance
 from sklearn.model_selection import StratifiedKFold, train_test_split
 
-from src import config as cfg
-from src.artifacts import load_json_artifact, require_artifact
+from guardian import config as cfg
+from guardian.artifacts import load_json_artifact, require_artifact
 
 __all__ = [
     "SelectionResult",

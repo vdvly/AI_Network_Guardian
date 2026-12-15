@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src import config as cfg
-from src.artifacts import load_json_artifact, require_artifact
-from src.cleaning import clean_data
-from src.enrichment import (
+from guardian import config as cfg
+from guardian.artifacts import load_json_artifact, require_artifact
+from guardian.cleaning import clean_data
+from guardian.enrichment import (
     CATEGORICAL_FEATURES,
     NUMERIC_FEATURES,
     TIME_FEATURES,
@@ -19,21 +19,26 @@ from src.enrichment import (
     model_frame,
     safe_divide,
 )
-from src.integration import split_data
-from src.robustness import (
+from guardian.integration import split_data
+from guardian.robustness import (
     port_rule_predictions,
     score_predictions,
     time_rule_predictions,
 )
-from src.selection import (
+from guardian.selection import (
     constant_features,
     duplicate_features,
     forest_importance,
     label_correlation,
     one_standard_error_size,
 )
-from src.training import CANDIDATES, candidate_models, choose_threshold, compare_models
-from src.transformation import transform_data
+from guardian.training import (
+    CANDIDATES,
+    candidate_models,
+    choose_threshold,
+    compare_models,
+)
+from guardian.transformation import transform_data
 
 
 def sample_flows() -> pd.DataFrame:

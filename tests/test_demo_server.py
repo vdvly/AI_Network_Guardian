@@ -23,7 +23,7 @@ from demo.server import (
     is_loopback,
     replay_stream,
 )
-from src import config as cfg
+from guardian import config as cfg
 
 
 class FakeModel:

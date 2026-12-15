@@ -47,10 +47,10 @@ from sklearn.metrics import (
 from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_validate
 from sklearn.pipeline import Pipeline
 
-from src import config as cfg
-from src.artifacts import require_artifact
-from src.enrichment import add_flow_features, model_frame
-from src.selection import load_selected_features
+from guardian import config as cfg
+from guardian.artifacts import require_artifact
+from guardian.enrichment import add_flow_features, model_frame
+from guardian.selection import load_selected_features
 
 __all__ = [
     "CANDIDATES",

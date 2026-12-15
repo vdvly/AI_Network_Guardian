@@ -18,8 +18,8 @@ from sklearn.metrics import roc_auc_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
-from src import config as cfg
-from src.artifacts import require_artifact
+from guardian import config as cfg
+from guardian.artifacts import require_artifact
 
 __all__ = [
     "CATEGORICAL_FEATURES",

@@ -10,8 +10,8 @@ from numbers import Real
 import numpy as np
 import pandas as pd
 
-from src import config as cfg
-from src.artifacts import require_artifact
+from guardian import config as cfg
+from guardian.artifacts import require_artifact
 
 __all__ = ["TransformationResult", "run_transformation", "transform_data"]
 

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from src import config as cfg
+from guardian import config as cfg
 
 __all__ = ["CleaningResult", "clean_data", "run_cleaning"]
 

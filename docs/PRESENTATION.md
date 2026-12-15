@@ -119,7 +119,7 @@ flowchart LR
 
 ### Design principles
 
-- **One implementation, several entry points.** All logic lives in `src/`.
+- **One implementation, several entry points.** All logic lives in `guardian/`.
   Notebooks and `scripts/run_pipeline.py` call the same functions, so
   interactive and headless runs cannot drift apart.
 - **Fit on TRAIN only.** Imputers, log transforms, scalers, one-hot vocabulary,
@@ -658,8 +658,9 @@ separable; real traffic will be noisier.
 ### Repository map
 
 ```text
-src/
+guardian/
   config.py           Shared paths, schema, seeds, selection metric, threshold rule
+  artifacts.py        Stage artifact contract checks
   cleaning.py         Schema validation, cleaning, IQR outlier report
   transformation.py   Canonical dtypes and readable values
   integration.py      Stratified/time split and feature plan

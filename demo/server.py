@@ -33,8 +33,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
-from src import config as cfg
-from src.enrichment import add_flow_features, model_frame
+from guardian import config as cfg
+from guardian.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
 METRICS_PATH = cfg.REPORTS / cfg.MODEL_METRICS_FILE
