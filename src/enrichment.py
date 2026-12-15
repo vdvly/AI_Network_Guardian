@@ -562,7 +562,7 @@ def run_enrichment() -> EnrichmentResult:
         header=[cfg.LABEL],
     )
     # Save the fitted object so downstream inference can use identical transforms.
-    joblib.dump(preprocessor, cfg.MODELS / "preprocessor.joblib")
+    joblib.dump(preprocessor, cfg.MODELS / cfg.PREPROCESSOR_FILE)
 
     # Record output names and feature families for downstream consumers.
     feature_metadata: dict[str, list[str]] = {

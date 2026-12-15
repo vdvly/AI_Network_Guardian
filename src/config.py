@@ -28,6 +28,7 @@ Y_TRAIN_FILE = "y_train.csv"
 Y_TEST_FILE = "y_test.csv"
 MODEL_METRICS_FILE = "model_metrics.json"
 ROBUSTNESS_FILE = "robustness.json"
+PREPROCESSOR_FILE = "preprocessor.joblib"
 
 # Column names for the input schema and pipeline-generated row identity.
 TIME = "time"

@@ -440,7 +440,7 @@ def run_training() -> TrainingResult:
     _plot_importance(importance)
 
     # Chain preprocessing, column selection, and classifier; check raw flows reproduce scores.
-    preprocessor = joblib.load(cfg.MODELS / "preprocessor.joblib")
+    preprocessor = joblib.load(cfg.MODELS / cfg.PREPROCESSOR_FILE)
     guardian = build_model_pipeline(preprocessor, keep_columns, classifier)
     # The column filter only needs to learn the matrix width; the other steps are already fitted.
     guardian.named_steps["select"].fit(x_train.to_numpy())
