@@ -49,7 +49,7 @@ from guardian.enrichment import (
 )
 from guardian.integration import split_data
 from guardian.selection import load_selected_features
-from guardian.training import build_model_pipeline, candidate_models
+from guardian.training import candidate_models
 
 __all__ = [
     "RobustnessResult",
@@ -131,13 +131,15 @@ def fit_and_score(
     train: pd.DataFrame,
     test: pd.DataFrame,
     model_name: str,
+    selected: set[str],
     exclude: Sequence[str] = (),
     add: Sequence[str] = (),
 ) -> np.ndarray:
-    """Retrain the final pipeline with features removed or added; return TEST risks.
+    """Retrain the final model with features removed or added; return TEST risks.
 
-    Encoded columns are kept when the selection stage kept them, or when they
-    come from a feature listed in ``add``.
+    Encoded columns are kept when the selection stage kept them (``selected``),
+    or when they come from a feature listed in ``add``. The preprocessor is
+    fitted once and the classifier is trained on its selected outputs.
     """
     numeric_features = [c for c in (*NUMERIC_FEATURES, *add) if c not in exclude]
     categorical = [c for c in CATEGORICAL_FEATURES if c not in exclude]
@@ -146,22 +148,25 @@ def fit_and_score(
     target = train[cfg.LABEL].astype(int)
 
     log_features = choose_log_features(train_matrix, numeric_features)
-    preprocessor = build_preprocessor(numeric_features, categorical, log_features)
-    fitted = preprocessor.fit(train_matrix)
+    fitted = build_preprocessor(numeric_features, categorical, log_features).fit(
+        train_matrix
+    )
     added = {
         position
         for feature in add
         for position in encoded_column_owners(fitted).get(feature, [])
     }
-    selected = set(load_selected_features())
     keep = [
         position
         for position, name in enumerate(fitted.get_feature_names_out())
         if name in selected or position in added
     ]
-    pipeline = build_model_pipeline(preprocessor, keep, candidate_models()[model_name])
-    pipeline.fit(train_matrix, target)
-    risk: np.ndarray = pipeline.predict_proba(test_matrix)[:, 1]
+    classifier = candidate_models()[model_name].fit(
+        fitted.transform(train_matrix)[:, keep], target
+    )
+    risk: np.ndarray = classifier.predict_proba(fitted.transform(test_matrix)[:, keep])[
+        :, 1
+    ]
     return risk
 
 
@@ -244,6 +249,7 @@ def run_robustness() -> RobustnessResult:
 
     train = _read_split(cfg.TRAIN_FILE)
     test = _read_split(cfg.TEST_FILE)
+    selected = set(load_selected_features())
     rows: list[dict[str, Any]] = []
 
     # 1. The exported model on the stratified split, as reported by training.
@@ -281,7 +287,9 @@ def run_robustness() -> RobustnessResult:
             ("model with time features added", (), TIME_FEATURES),
         )
     for scenario, excluded, added in ablations:
-        ablation_risk = fit_and_score(train, test, model_name, excluded, added)
+        ablation_risk = fit_and_score(
+            train, test, model_name, selected, excluded, added
+        )
         _add_rows(
             rows,
             scenario,
@@ -299,7 +307,7 @@ def run_robustness() -> RobustnessResult:
         parse_dates=[cfg.TIME],
     )
     time_train, time_test = split_data(flows, strategy="time")
-    time_risk = fit_and_score(time_train, time_test, model_name)
+    time_risk = fit_and_score(time_train, time_test, model_name, selected)
     _add_rows(
         rows,
         "trained model (chronological split)",
