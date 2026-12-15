@@ -238,6 +238,32 @@ class TrainingTests(unittest.TestCase):
         self.assertEqual(threshold, 0.7)
 
 
+class SplittingTests(unittest.TestCase):
+    def test_time_split_keeps_later_flows_for_testing(self) -> None:
+        frame = pd.concat([sample_flows()] * 5, ignore_index=True)
+        frame[cfg.TIME] = pd.date_range("2024-01-01", periods=len(frame), freq="h")
+
+        train, test = split_data(frame, strategy="time")
+
+        self.assertLess(train[cfg.TIME].max(), test[cfg.TIME].min())
+        self.assertEqual(len(test), 2)
+
+    def test_default_split_is_stratified_and_reproducible(self) -> None:
+        frame = pd.concat([sample_flows()] * 50, ignore_index=True)
+
+        train, test = split_data(frame)
+
+        self.assertEqual((len(train), len(test)), (80, 20))
+        self.assertFalse(set(train.index) & set(test.index))
+        for label in (0, 1):
+            share = frame[cfg.LABEL].eq(label).mean()
+            self.assertAlmostEqual(train[cfg.LABEL].eq(label).mean(), share, delta=0.1)
+            self.assertAlmostEqual(test[cfg.LABEL].eq(label).mean(), share, delta=0.1)
+        again_train, again_test = split_data(frame)
+        pd.testing.assert_frame_equal(train, again_train)
+        pd.testing.assert_frame_equal(test, again_test)
+
+
 class RobustnessTests(unittest.TestCase):
     def test_rule_baselines_use_port_and_clock_only(self) -> None:
         frame = sample_flows()
@@ -251,15 +277,6 @@ class RobustnessTests(unittest.TestCase):
 
         self.assertTrue(np.isnan(scores["recall"]))
         self.assertAlmostEqual(scores["false_alarm_rate"], 1 / 3)
-
-    def test_time_split_keeps_later_flows_for_testing(self) -> None:
-        frame = pd.concat([sample_flows()] * 5, ignore_index=True)
-        frame[cfg.TIME] = pd.date_range("2024-01-01", periods=len(frame), freq="h")
-
-        train, test = split_data(frame, strategy="time")
-
-        self.assertLess(train[cfg.TIME].max(), test[cfg.TIME].min())
-        self.assertEqual(len(test), 2)
 
 
 class TransformationTests(unittest.TestCase):
