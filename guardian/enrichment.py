@@ -238,7 +238,8 @@ def model_frame(
     for column in numeric_features:
         model_data[column] = pd.to_numeric(frame[column], errors="coerce")
     for column in categorical_features:
-        model_data[column] = frame[column].astype("object")
+        # Normalize missing to NaN: sklearn's imputer cannot test pd.NA in objects.
+        model_data[column] = frame[column].astype("object").fillna(np.nan)
     return model_data
 
 

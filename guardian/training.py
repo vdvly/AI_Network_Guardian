@@ -16,7 +16,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, TypeAlias, cast
+from typing import Any, cast
 
 import joblib
 import numpy as np
@@ -70,7 +70,7 @@ RANK_BY = (cfg.SELECTION_METRIC, "precision", "f1")
 
 
 # Every estimator type produced by the candidate registry.
-Classifier: TypeAlias = (
+type Classifier = (
     LogisticRegression
     | RandomForestClassifier
     | ExtraTreesClassifier

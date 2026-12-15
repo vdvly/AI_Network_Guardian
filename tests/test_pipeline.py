@@ -1,13 +1,18 @@
 """Focused tests for data validation and derived-flow calculations."""
 
+import io
 import ipaddress
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 
+import scripts.run_pipeline as runner
 from guardian import config as cfg
 from guardian.artifacts import load_json_artifact, require_artifact
 from guardian.cleaning import clean_data
@@ -16,6 +21,8 @@ from guardian.enrichment import (
     NUMERIC_FEATURES,
     TIME_FEATURES,
     add_flow_features,
+    build_preprocessor,
+    choose_log_features,
     model_frame,
     safe_divide,
 )
@@ -338,6 +345,80 @@ class TransformationTests(unittest.TestCase):
         numeric_protocol = frame.assign(**{cfg.PROTOCOL: [6, 17]})
         with self.assertRaisesRegex(TypeError, "IPv4 address must be numeric"):
             transform_data(numeric_protocol)
+
+
+class PipelineCompositionTests(unittest.TestCase):
+    def test_stages_compose_from_raw_capture_to_model_matrix(self) -> None:
+        tiles = [sample_flows() for _ in range(30)]
+        for index, tile in enumerate(tiles):
+            # Keep every row distinct so cleaning does not drop exact duplicates.
+            tile[cfg.DURATION] = tile[cfg.DURATION] + index
+        raw = pd.concat(tiles, ignore_index=True)
+
+        cleaned = clean_data(raw).frame
+        transformed = transform_data(cleaned)
+        train, test = split_data(transformed)
+        train_enriched = add_flow_features(train)
+        test_enriched = add_flow_features(test)
+        numeric = list(NUMERIC_FEATURES)
+        categorical = list(CATEGORICAL_FEATURES)
+        log_features = choose_log_features(
+            model_frame(train_enriched, numeric, categorical), numeric
+        )
+        preprocessor = build_preprocessor(numeric, categorical, log_features).fit(
+            model_frame(train_enriched, numeric, categorical)
+        )
+        matrix = preprocessor.transform(
+            model_frame(test_enriched, numeric, categorical)
+        )
+
+        self.assertEqual((len(train), len(test)), (48, 12))
+        self.assertEqual(matrix.shape[0], len(test))
+        self.assertTrue(np.isfinite(np.asarray(matrix, dtype=float)).all())
+
+        # Transforming TEST must not update statistics fitted on TRAIN.
+        scaler = preprocessor.named_transformers_["num"].named_steps["scale"]
+        before = scaler.mean_.copy()
+        preprocessor.transform(model_frame(test_enriched, numeric, categorical))
+        np.testing.assert_array_equal(scaler.mean_, before)
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.manifest_path = Path(directory.name) / "pipeline_manifest.json"
+        patcher = mock.patch.multiple(
+            runner,
+            BUILD=Path(directory.name),
+            MANIFEST_PATH=self.manifest_path,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_manifest_reports_success(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            runner.main([("first", lambda: None), ("second", lambda: None)])
+
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "success")
+        self.assertEqual(manifest["stages"], ["first", "second"])
+
+    def test_manifest_reports_the_failed_stage(self) -> None:
+        def explode() -> None:
+            raise RuntimeError("stage exploded")
+
+        with (
+            self.assertRaisesRegex(RuntimeError, "stage exploded"),
+            redirect_stdout(io.StringIO()),
+        ):
+            runner.main([("first", lambda: None), ("second", explode)])
+
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["status"], "failed")
+        self.assertEqual(manifest["failed_stage"], "second")
+        self.assertEqual(manifest["stages"], ["first"])
+        self.assertIn("stage exploded", manifest["error"])
 
 
 class ArtifactTests(unittest.TestCase):

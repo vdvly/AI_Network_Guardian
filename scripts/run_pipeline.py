@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
-from datetime import datetime, timezone
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 
 import matplotlib
 
@@ -25,7 +25,7 @@ MANIFEST_PATH = BUILD / "pipeline_manifest.json"
 
 
 def _timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def write_manifest(manifest: dict[str, object]) -> None:
@@ -54,18 +54,24 @@ def save_figures(graph_number: int) -> int:
     return graph_number
 
 
-def main() -> None:
-    BUILD.mkdir(parents=True, exist_ok=True)
+Stage = tuple[str, Callable[[], object]]
 
-    stages: list[tuple[str, Callable[[], object]]] = [
-        ("cleaning", run_cleaning),
-        ("transformation", run_transformation),
-        ("splitting", run_splitting),
-        ("enrichment", run_enrichment),
-        ("selection", run_selection),
-        ("training", run_training),
-        ("robustness", run_robustness),
-    ]
+
+def main(stages: Sequence[Stage] | None = None) -> None:
+    BUILD.mkdir(parents=True, exist_ok=True)
+    stage_list: Sequence[Stage] = (
+        stages
+        if stages is not None
+        else [
+            ("cleaning", run_cleaning),
+            ("transformation", run_transformation),
+            ("splitting", run_splitting),
+            ("enrichment", run_enrichment),
+            ("selection", run_selection),
+            ("training", run_training),
+            ("robustness", run_robustness),
+        ]
+    )
     manifest: dict[str, object] = {
         "status": "running",
         "started": _timestamp(),
@@ -75,7 +81,7 @@ def main() -> None:
 
     completed_stages: list[str] = []
     graph_number = 0
-    for stage_name, run_stage in stages:
+    for stage_name, run_stage in stage_list:
         print(f"Running {stage_name} stage...")
         try:
             run_stage()
