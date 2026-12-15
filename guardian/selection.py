@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -44,8 +45,12 @@ DUPLICATE_CORRELATION = 0.98
 _SELECTED_FEATURES_FILE = "selected_features.json"
 
 
-def load_selected_features() -> list[str]:
-    """Read the encoded feature names kept by the selection stage."""
+def load_selected_features(available: Iterable[str] | None = None) -> list[str]:
+    """Read the encoded feature names kept by the selection stage.
+
+    When ``available`` is given, every stored name must exist in it, so a stale
+    selection file fails loudly instead of silently shrinking the feature set.
+    """
     payload = load_json_artifact(
         cfg.DATA_PROCESSED / _SELECTED_FEATURES_FILE, "selection"
     )
@@ -54,7 +59,16 @@ def load_selected_features() -> list[str]:
         raise TypeError(
             f"{_SELECTED_FEATURES_FILE} is malformed; rerun the selection stage"
         )
-    return [str(name) for name in selected]
+    names = [str(name) for name in selected]
+    if available is not None:
+        known = set(available)
+        unknown = [name for name in names if name not in known]
+        if unknown:
+            raise RuntimeError(
+                f"{len(unknown)} selected features are not in the current matrix "
+                f"(e.g. {unknown[0]}); rerun the selection stage"
+            )
+    return names
 
 
 @dataclass

@@ -260,7 +260,7 @@ def _load_split() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
 
 def _load_selected(columns: pd.Index) -> list[str]:
     """Keep the features chosen by the selection stage, in matrix column order."""
-    chosen = set(load_selected_features())
+    chosen = set(load_selected_features(columns))
     return [str(column) for column in columns if column in chosen]
 
 
