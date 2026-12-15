@@ -66,7 +66,9 @@ class LiveCapture:
                     if not chunk:  # helper exited; wait for the next one
                         conn = None
                     buf += chunk
-                    while len(buf) >= 2 and len(buf) >= 2 + (size := (buf[0] << 8 | buf[1])):
+                    while len(buf) >= 2 and len(buf) >= 2 + (
+                        size := (buf[0] << 8 | buf[1])
+                    ):
                         self._packet(bytes(buf[2 : 2 + size]))
                         del buf[: 2 + size]
             except TimeoutError:
@@ -104,36 +106,51 @@ class LiveCapture:
     def _expire(self) -> None:
         now = time.time()
         done = [
-            k for k, f in self.flows.items()
+            k
+            for k, f in self.flows.items()
             if now - f["t1"] > IDLE_SECONDS or now - f["t0"] > MAX_FLOW_SECONDS
         ]
         if done:
             self._score([self.flows.pop(k) for k in done])
 
     def _score(self, flows: list[dict[str, Any]]) -> None:
-        frame = pd.DataFrame([{
-            cfg.TIME: pd.Timestamp.fromtimestamp(f["t0"]),
-            cfg.SRC_IP: f["a"][0], cfg.DST_IP: f["b"][0],
-            cfg.SRC_PORT: f["a"][1], cfg.DST_PORT: f["b"][1],
-            cfg.PROTOCOL: f["proto"],
-            cfg.DURATION: f["t1"] - f["t0"], cfg.PACKETS: f["n"],
-            cfg.BYTES_SENT: f["sent"], cfg.BYTES_RECEIVED: f["recv"],
-            cfg.BYTES_PER_PACKET: f["sent"] / f["n"],
-        } for f in flows])
+        frame = pd.DataFrame(
+            [
+                {
+                    cfg.TIME: pd.Timestamp.fromtimestamp(f["t0"]),
+                    cfg.SRC_IP: f["a"][0],
+                    cfg.DST_IP: f["b"][0],
+                    cfg.SRC_PORT: f["a"][1],
+                    cfg.DST_PORT: f["b"][1],
+                    cfg.PROTOCOL: f["proto"],
+                    cfg.DURATION: f["t1"] - f["t0"],
+                    cfg.PACKETS: f["n"],
+                    cfg.BYTES_SENT: f["sent"],
+                    cfg.BYTES_RECEIVED: f["recv"],
+                    cfg.BYTES_PER_PACKET: f["sent"] / f["n"],
+                }
+                for f in flows
+            ]
+        )
         risks = self.model.predict_proba(model_frame(add_flow_features(frame)))[:, 1]
         with self.lock:
             for f, risk in zip(flows, risks, strict=True):
-                self.records.append((self.seq, {
-                    "id": self.seq,
-                    "time": time.strftime("%H:%M:%S", time.localtime(f["t0"])),
-                    "src": f"{f['a'][0]}:{f['a'][1]}",
-                    "dst": f"{f['b'][0]}:{f['b'][1]}",
-                    "protocol": f["proto"],
-                    "bytes": f["sent"] + f["recv"],
-                    "packets": f["n"],
-                    "duration": round(f["t1"] - f["t0"], 3),
-                    "risk": round(float(risk), 4),
-                    "predicted": int(risk >= self.threshold),
-                    "actual": None,  # live traffic has no ground truth
-                }))
+                self.records.append(
+                    (
+                        self.seq,
+                        {
+                            "id": self.seq,
+                            "time": time.strftime("%H:%M:%S", time.localtime(f["t0"])),
+                            "src": f"{f['a'][0]}:{f['a'][1]}",
+                            "dst": f"{f['b'][0]}:{f['b'][1]}",
+                            "protocol": f["proto"],
+                            "bytes": f["sent"] + f["recv"],
+                            "packets": f["n"],
+                            "duration": round(f["t1"] - f["t0"], 3),
+                            "risk": round(float(risk), 4),
+                            "predicted": int(risk >= self.threshold),
+                            "actual": None,  # live traffic has no ground truth
+                        },
+                    )
+                )
                 self.seq += 1

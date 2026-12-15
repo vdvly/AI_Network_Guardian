@@ -33,9 +33,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
+from demo.live import SOCKET_PATH, LiveCapture
 from guardian import config as cfg
 from guardian.artifacts import read_timed_table
-from demo.live import SOCKET_PATH, LiveCapture
 from guardian.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
@@ -505,7 +505,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--live", action="store_true", help="score live packets sent by capture/guardian-capture")
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="score live packets sent by capture/guardian-capture",
+    )
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument(
         "--allow-remote",
@@ -523,7 +527,9 @@ def main() -> None:
     url = f"http://{args.host}:{args.port}/"
     print(f"Open {url}  (Ctrl+C to stop)", flush=True)
     if args.live:
-        print(f"Then start the capture helper: sudo capture/guardian-capture {SOCKET_PATH}")
+        print(
+            f"Then start the capture helper: sudo capture/guardian-capture {SOCKET_PATH}"
+        )
     if not args.no_browser:
         timer = threading.Timer(1.0, webbrowser.open, args=(url,))
         timer.daemon = True
