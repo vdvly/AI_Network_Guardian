@@ -271,19 +271,20 @@ function addRows(flows) {
   if (stats.n === 0) feed.innerHTML = "";
   let tick = { ok: 0, bad: 0 };
   for (const f of flows) {
-    stats.n++; stats.threats += f.predicted; stats.correct += f.predicted === f.actual;
-    stats.fp += f.predicted && !f.actual; stats.fn += !f.predicted && f.actual;
+    stats.n++; stats.threats += f.predicted;
+    if (f.actual != null) { stats.correct += f.predicted === f.actual; stats.fp += f.predicted && !f.actual; stats.fn += !f.predicted && f.actual; }
     f.predicted ? tick.bad++ : tick.ok++;
     const tr = document.createElement("tr");
     tr.className = "fresh" + (f.predicted ? " threat" : "");
     const truth = f.actual ? "malicious" : "benign";
     const right = f.predicted === f.actual;
+    const check = f.actual == null ? "–" : right ? '<span style="color:var(--ok)">✓</span>' : '<span style="color:var(--warn)">✗ ' + truth + "</span>";
     tr.innerHTML = `<td class="mono">${f.time}</td><td class="mono">${esc(f.src)}</td><td class="mono">${esc(f.dst)}</td>
       <td>${esc(f.protocol)}</td><td>${fmt(f.bytes)}</td><td>${riskCell(f.risk)}</td>
       <td>${f.predicted ? '<span class="badge bad">THREAT</span>' : '<span class="badge ok">BENIGN</span>'}</td>
-      <td title="${truth}">${right ? '<span style="color:var(--ok)">✓</span>' : '<span style="color:var(--warn)">✗ ' + truth + "</span>"}</td>`;
+      <td title="${truth}">${check}</td>`;
     feed.prepend(tr);
-    if (f.predicted || f.actual) addAlert(f);
+    if (f.predicted || f.actual) addAlert(f);  // live: only predicted
   }
   while (feed.children.length > 14) feed.lastChild.remove();
   stats.ticks.push(tick); if (stats.ticks.length > 32) stats.ticks.shift();
@@ -305,7 +306,7 @@ function renderStats() {
   $("kFlows").textContent = fmt(stats.n);
   $("kThreats").textContent = fmt(stats.threats);
   $("kThreatShare").textContent = (stats.n ? pct(stats.threats / stats.n) : "0%") + " of traffic";
-  $("kAcc").textContent = stats.n ? pct(stats.correct / stats.n) : "–";
+  $("kAcc").textContent = stats.n && !summary.live ? pct(stats.correct / stats.n) : "–";
   $("kErr").textContent = stats.fp + stats.fn;
   $("kErrDetail").textContent = `${stats.fp} false alarm${stats.fp === 1 ? "" : "s"} · ${stats.fn} missed`;
   const svg = $("timeline"), W = 320, H = 110, n = 32, bw = W / n;
@@ -469,7 +470,8 @@ function renderRobustness(r) {
   summary = await fetch("/api/summary").then((r) => r.json());
   const m = summary.metrics;
   $("modelChip").textContent = `${m.selected_model.replaceAll("_", " ")} · test precision ${m.test.precision.toFixed(3)} · recall ${m.test.recall.toFixed(3)}`;
-  $("sourceNote").textContent = `${fmt(summary.stream_size)} unseen test flows (${fmt(summary.test_malicious)} malicious), replayed in time order`;
+  if (summary.live) $("sourceNote").textContent = "Live capture: flows are scored as they finish (no ground truth)";
+  else $("sourceNote").textContent = `${fmt(summary.stream_size)} unseen test flows (${fmt(summary.test_malicious)} malicious), replayed in time order`;
   $("protoSel").innerHTML = summary.protocols.map((p) => `<option>${p}</option>`).join("");
   const benign = ["Normal web browsing", "DNS lookup"];
   for (const [name, values] of Object.entries(summary.presets)) {
