@@ -27,14 +27,20 @@ class IntegrationResult:
 
 @dataclass(frozen=True)
 class FeaturePlan:
-    """Assign transformed columns to model roles: features, context, exclusions."""
+    """Assign raw transformed columns to roles at split time.
+
+    This is a pre-enrichment plan: it records which raw columns are candidates
+    for model features, which are analysis context, and which are excluded.
+    The encoded model feature families (NUMERIC_FEATURES, CATEGORICAL_FEATURES)
+    are owned by enrichment, which runs after this stage.
+    """
 
     numeric_features: list[str]
     categorical_features: list[str]
     identifiers: list[str]
     port_cols: list[str]
     datetime: str
-    features: list[str]
+    feature_candidates: list[str]
     context: list[str]
     excluded: dict[str, str]
 
@@ -77,7 +83,7 @@ def _feature_plan(frame: pd.DataFrame) -> tuple[FeaturePlan, pd.DataFrame]:
         identifiers=identifiers,
         port_cols=port_columns,
         datetime=cfg.TIME,
-        features=feature_candidates,
+        feature_candidates=feature_candidates,
         context=context,
         excluded=excluded,
     )
@@ -130,7 +136,7 @@ def run_integration() -> IntegrationResult:
         }
     ).round(4)
 
-    feature_columns = plan.features
+    feature_columns = plan.feature_candidates
     context_columns = plan.context
     # Detect identical candidate features/context occurring on both sides.
     comparison_columns = list(dict.fromkeys([*feature_columns, *context_columns[1:]]))

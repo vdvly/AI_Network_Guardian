@@ -386,7 +386,7 @@ it beyond loopback with `--host` is refused unless you also pass
 | `train.csv`, `test.csv` | Full stratified split tables, including context |
 | `X_train.csv`, `X_test.csv` | Model feature matrices |
 | `y_train.csv`, `y_test.csv` | Target vectors |
-| `feature_plan.json` | Feature, context, exclusion, and split decisions |
+| `feature_plan.json` | Raw-column feature candidates, context, exclusions, and split metadata |
 | `feature_names.json` | Ordered names of the encoded features |
 | `selected_features.json` | Features kept by the selection stage and why others were dropped |
 
