@@ -277,11 +277,14 @@ def replay_stream(scored: pd.DataFrame, threshold: float) -> list[FlowRecord]:
     """Shape scored TEST rows into feed records, skipping incomplete flows.
 
     Cleaning keeps invalid measurements as missing values, so a replay row can
-    have NaN bytes, packets or duration. Those cannot be shown as numbers, so
-    they are dropped explicitly instead of crashing on an int() cast.
+    have NaN time, bytes, packets or duration. Those cannot be shown as
+    numbers, so they are dropped explicitly instead of crashing on a cast.
     """
-    measurements = [cfg.BYTES_SENT, cfg.BYTES_RECEIVED, cfg.PACKETS, cfg.DURATION]
-    complete = scored.dropna(subset=measurements)
+    required = [cfg.TIME, cfg.BYTES_SENT, cfg.BYTES_RECEIVED, cfg.PACKETS, cfg.DURATION]
+    complete = scored.dropna(subset=required)
+    skipped = len(scored) - len(complete)
+    if skipped:
+        print(f"Skipping {skipped} incomplete TEST flows in the replay stream")
     return [
         FlowRecord(
             id=int(record[cfg.ROW_ID]),

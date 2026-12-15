@@ -189,25 +189,26 @@ class DemoApiTests(unittest.TestCase):
     def test_replay_stream_skips_flows_missing_measurements(self) -> None:
         frame = pd.DataFrame(
             {
-                cfg.ROW_ID: [1, 2, 3],
+                cfg.ROW_ID: [1, 2, 3, 4],
                 cfg.TIME: pd.to_datetime(
                     [
                         "2026-01-01 10:00:00",
                         "2026-01-01 10:00:01",
                         "2026-01-01 10:00:02",
+                        None,
                     ]
                 ),
-                cfg.SRC_IP: ["10.0.0.1", "10.0.0.2", "10.0.0.3"],
-                cfg.SRC_PORT: [1000, 2000, 3000],
-                cfg.DST_IP: ["10.0.0.4", "10.0.0.5", "10.0.0.6"],
-                cfg.DST_PORT: [80, 443, 8080],
-                cfg.PROTOCOL: ["TCP", "UDP", float("nan")],
-                cfg.BYTES_SENT: [100.0, float("nan"), 300.0],
-                cfg.BYTES_RECEIVED: [50.0, 10.0, 20.0],
-                cfg.PACKETS: [2.0, float("nan"), 4.0],
-                cfg.DURATION: [0.5, 1.0, 2.0],
-                cfg.LABEL: [0, 1, 1],
-                "risk": [0.1, 0.9, 0.7],
+                cfg.SRC_IP: ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"],
+                cfg.SRC_PORT: [1000, 2000, 3000, 4000],
+                cfg.DST_IP: ["10.0.0.5", "10.0.0.6", "10.0.0.7", "10.0.0.8"],
+                cfg.DST_PORT: [80, 443, 8080, 53],
+                cfg.PROTOCOL: ["TCP", "UDP", float("nan"), "TCP"],
+                cfg.BYTES_SENT: [100.0, float("nan"), 300.0, 400.0],
+                cfg.BYTES_RECEIVED: [50.0, 10.0, 20.0, 30.0],
+                cfg.PACKETS: [2.0, float("nan"), 4.0, 5.0],
+                cfg.DURATION: [0.5, 1.0, 2.0, 3.0],
+                cfg.LABEL: [0, 1, 1, 0],
+                "risk": [0.1, 0.9, 0.7, 0.2],
             }
         )
 
