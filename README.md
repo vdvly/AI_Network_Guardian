@@ -289,8 +289,10 @@ bytes_per_packet
 python -m scripts.run_pipeline
 ```
 
-On success, the command writes `build/pipeline_success.json`, including the
-completed stages, generated graphs, processed outputs, and model outputs.
+The runner keeps `build/pipeline_manifest.json` current: `running` before the
+first stage, `failed` (with the stage and error) if a stage raises, and
+`success` with the completed stages, generated graphs, processed outputs, and
+model outputs at the end.
 
 To explore a stage interactively, open the notebooks in Jupyter and run the
 cells from top to bottom. The runner is the recommended path when you need a
@@ -406,7 +408,7 @@ it beyond loopback with `--host` is refused unless you also pass
 | `reports/model_comparison.csv` | Cross-validation scores, type, and class weights of each candidate model |
 | `reports/robustness.csv` | Scores for every robustness scenario, on all flows and on well-known-port flows |
 | `reports/robustness.json` | Robustness scenarios plus shortcut shares and chronological-split periods |
-| `build/pipeline_success.json` | Execution manifest written by the runner |
+| `build/pipeline_manifest.json` | Execution manifest: running, failed, or success |
 | `plots/graph_*.png` | Figures captured during headless execution |
 
 ## Configuration
@@ -433,7 +435,7 @@ Before using a generated dataset in an experiment:
 
 1. confirm the raw file is the intended capture;
 2. run `python -m scripts.run_pipeline` from the repository root;
-3. inspect `build/pipeline_success.json`;
+3. inspect `build/pipeline_manifest.json`;
 4. review `reports/cleaning_log.json` and `reports/outlier_summary.csv`;
 5. verify `feature_plan.json` matches the experiment design; and
 6. load the preprocessor from `models/preprocessor.joblib` rather than fitting
