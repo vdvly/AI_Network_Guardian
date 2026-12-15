@@ -35,6 +35,7 @@ from starlette.responses import Response
 
 from guardian import config as cfg
 from guardian.artifacts import read_timed_table
+from demo.live import SOCKET_PATH, LiveCapture
 from guardian.enrichment import add_flow_features, model_frame
 
 MODEL_PATH = cfg.MODELS / cfg.MODEL_FILE
@@ -181,7 +182,7 @@ class FlowRecord(BaseModel):
     duration: float
     risk: float
     predicted: int
-    actual: int
+    actual: int | None  # None for live traffic: no ground truth
 
 
 class StreamResponse(BaseModel):
@@ -202,6 +203,7 @@ class SummaryResponse(BaseModel):
     protocols: list[str]
     stream_size: int
     test_malicious: int
+    live: bool = False
 
 
 @dataclass
@@ -213,6 +215,7 @@ class DemoState:
     normal_range: dict[str, tuple[float, float]]
     stream: list[FlowRecord]
     summary: SummaryResponse
+    live: LiveCapture | None = None
 
 
 def num(value: float) -> float | None:
@@ -371,6 +374,9 @@ def score_flow(payload: PredictRequest, state: DemoState) -> ScoreResponse:
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Load the model and replay data once, when the server starts."""
     state = load_state()
+    if LIVE["on"]:
+        state.live = LiveCapture(state.model, state.threshold, LIVE["port"])
+        state.summary.live = True
     app.state.demo = state
     metrics = state.summary.metrics
     print(
@@ -382,6 +388,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     yield
 
+
+LIVE: dict[str, Any] = {"on": False, "port": 8000}  # set by main()
 
 app = FastAPI(title="AI Network Guardian demo", lifespan=lifespan)
 
@@ -456,7 +464,10 @@ async def get_summary(state: State) -> SummaryResponse:
 
 @app.get("/api/stream")
 async def get_stream(state: State, offset: int = 0, n: int = 5) -> StreamResponse:
-    """Return the next batch of held-out TEST flows in replay order."""
+    """Return the next batch of held-out TEST flows in replay order, or of live flows."""
+    if state.live:
+        flows, next_offset = state.live.since(offset, max(1, min(n, 50)))
+        return StreamResponse(flows=[FlowRecord(**f) for f in flows], next=next_offset)
     if not state.stream:
         raise HTTPException(status_code=503, detail="no flows available")
     offset %= len(state.stream)
@@ -494,6 +505,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--live", action="store_true", help="score live packets sent by capture/guardian-capture")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument(
         "--allow-remote",
@@ -507,8 +519,11 @@ def main() -> None:
             "beyond this machine; pass --allow-remote to do it anyway"
         )
 
+    LIVE.update(on=args.live, port=args.port)
     url = f"http://{args.host}:{args.port}/"
     print(f"Open {url}  (Ctrl+C to stop)", flush=True)
+    if args.live:
+        print(f"Then start the capture helper: sudo capture/guardian-capture {SOCKET_PATH}")
     if not args.no_browser:
         timer = threading.Timer(1.0, webbrowser.open, args=(url,))
         timer.daemon = True
