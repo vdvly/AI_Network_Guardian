@@ -226,9 +226,9 @@ def choose_threshold(target: pd.Series, risk: np.ndarray, beta: float) -> float:
 
 
 def build_model_pipeline(
-    preprocessor: Any,
+    preprocessor: ColumnTransformer,
     keep_columns: Sequence[int],
-    classifier: Any,
+    classifier: Classifier,
 ) -> Pipeline:
     """Chain preprocessing, the selected-column filter, and the classifier."""
     selector = ColumnTransformer(
