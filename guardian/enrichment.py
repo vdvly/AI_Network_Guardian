@@ -155,7 +155,7 @@ def _ip_string(value: object) -> str | None:
     )
 
 
-def _private_address(value: object) -> float:
+def _is_private_address(value: object) -> float:
     """Return 1.0 for a private IP, 0.0 for public, and NaN when missing."""
     address = _ip_string(value)
     if address is None:
@@ -167,7 +167,7 @@ def _network_24(value: object) -> ipaddress.IPv4Network | ipaddress.IPv6Network 
     """Return the /24 network containing an address, if it is present.
 
     The network uses the address's own version, so IPv4 and IPv6 are accepted
-    consistently with ``_private_address``.
+    consistently with ``_is_private_address``.
     """
     address = _ip_string(value)
     if address is None:
@@ -215,8 +215,8 @@ def add_flow_features(frame: pd.DataFrame) -> pd.DataFrame:
     enriched["day_of_week"] = enriched[cfg.TIME].dt.day_of_week.astype(float)
     enriched["is_weekend"] = (enriched["day_of_week"] >= 5).astype(float)
     # IP context flags describe endpoint privacy and shared /24 network membership.
-    enriched["src_is_private"] = enriched[cfg.SRC_IP].map(_private_address)
-    enriched["dst_is_private"] = enriched[cfg.DST_IP].map(_private_address)
+    enriched["src_is_private"] = enriched[cfg.SRC_IP].map(_is_private_address)
+    enriched["dst_is_private"] = enriched[cfg.DST_IP].map(_is_private_address)
 
     source_networks = enriched[cfg.SRC_IP].map(_network_24)
     destination_networks = enriched[cfg.DST_IP].map(_network_24)
