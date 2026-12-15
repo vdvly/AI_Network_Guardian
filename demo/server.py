@@ -137,6 +137,15 @@ class PredictRequest(BaseModel):
             raise ValueError(f"protocol must be one of {PROTOCOLS}")
         return value
 
+    @field_validator("src_ip", "dst_ip")
+    @classmethod
+    def _valid_ip(cls, value: str) -> str:
+        try:
+            ipaddress.ip_address(value)
+        except ValueError:
+            raise ValueError(f"not a valid IP address: {value}") from None
+        return value
+
 
 class Signal(BaseModel):
     """One measurement compared with the benign range seen in TRAIN."""
@@ -447,12 +456,10 @@ def predict(payload: PredictRequest, state: State) -> ScoreResponse:
     """Score a custom flow and return the verdict with supporting measurements.
 
     Declared sync on purpose: FastAPI then runs the pandas/sklearn work in its
-    threadpool instead of blocking the event loop.
+    threadpool instead of blocking the event loop. Bad input is rejected by
+    ``PredictRequest``, so a failure here is a server fault and surfaces as 500.
     """
-    try:
-        return score_flow(payload, state)
-    except (KeyError, TypeError, ValueError) as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
+    return score_flow(payload, state)
 
 
 def is_loopback(host: str) -> bool:

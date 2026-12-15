@@ -167,6 +167,12 @@ class DemoApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("protocol must be one of", response.json()["error"])
 
+    def test_predict_rejects_invalid_ip(self) -> None:
+        response = self.client.post("/api/predict", json=payload(src_ip="not-an-ip"))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("src_ip", response.json()["error"])
+
     def test_unknown_path_returns_dashboard_shape(self) -> None:
         response = self.client.get("/api/unknown")
 
