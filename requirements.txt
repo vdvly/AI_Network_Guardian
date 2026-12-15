@@ -1,8 +1,8 @@
-fastapi
-joblib
-matplotlib
-numpy
-pandas
-scikit-learn
-seaborn
-uvicorn
+fastapi==0.168.1
+joblib==1.6.0
+matplotlib==3.11.2
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.10.0
+seaborn==0.13.2
+uvicorn==0.57.0
