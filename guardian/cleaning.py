@@ -12,6 +12,15 @@ from guardian import config as cfg
 
 __all__ = ["CleaningResult", "clean_data", "run_cleaning"]
 
+# Columns coerced to numeric and range-checked before feature derivation.
+NUMERIC_INPUT_COLUMNS = (
+    *cfg.NUMERIC_COLS,
+    cfg.SRC_PORT,
+    cfg.DST_PORT,
+    cfg.SRC_IP,
+    cfg.DST_IP,
+)
+
 
 @dataclass
 class CleaningResult:
@@ -36,15 +45,8 @@ def _coerce_numeric_columns(frame: pd.DataFrame) -> dict[str, int]:
     conversion count is returned for the audit log.
     """
     invalid_counts: dict[str, int] = {}
-    numeric_columns = [
-        *cfg.NUMERIC_COLS,
-        cfg.SRC_PORT,
-        cfg.DST_PORT,
-        cfg.SRC_IP,
-        cfg.DST_IP,
-    ]
 
-    for column in numeric_columns:
+    for column in NUMERIC_INPUT_COLUMNS:
         original = frame[column]
         converted = pd.to_numeric(original, errors="coerce")
         # Count only values that were present but could not be converted.
@@ -57,14 +59,7 @@ def _coerce_numeric_columns(frame: pd.DataFrame) -> dict[str, int]:
 
 def _validate_numeric_ranges(frame: pd.DataFrame) -> dict[str, int]:
     """Replace negative measurements and out-of-range network values with NaN."""
-    numeric_columns = (
-        *cfg.NUMERIC_COLS,
-        cfg.SRC_PORT,
-        cfg.DST_PORT,
-        cfg.SRC_IP,
-        cfg.DST_IP,
-    )
-    invalid_counts = {column: 0 for column in numeric_columns}
+    invalid_counts = {column: 0 for column in NUMERIC_INPUT_COLUMNS}
     for column in cfg.NUMERIC_COLS:
         # Negative flow measurements are invalid but should not drop a row.
         invalid_mask = frame[column] < 0
