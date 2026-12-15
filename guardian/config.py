@@ -1,4 +1,10 @@
-"""Shared paths, schema, and settings for the network-flow pipeline."""
+"""Shared paths, schema, and settings for the network-flow pipeline.
+
+Treat these settings as fixed once the package is imported: several modules
+derive constants from them at import time (feature families, demo paths), so
+changing a toggle mid-process is not supported. Functions that support
+variants take explicit arguments instead.
+"""
 
 from pathlib import Path
 from typing import Literal
